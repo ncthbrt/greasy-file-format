@@ -1,1 +1,6 @@
+# msgpack: ambiguous - could be msgpack-python, msgpack
+# Could not map: bpy_extras
+# Could not map: rna_prop_ui
+# bpy
 fake-bpy-module
+msgpack

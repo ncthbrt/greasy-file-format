@@ -1,6 +1,11 @@
+from typing_extensions import Buffer
 import bpy
 import collections.abc
 from bpy.types import (
+    Modifier,
+    NodesModifier,
+    Scene,
+    Context,
     GreasePencilFrame,
     GreasePencilLayer,
     GreasePencilv3Layers,
@@ -10,24 +15,84 @@ from bpy.types import (
     Material,
     Object,
     GreasePencil,
+    GeometrySet,
+    WindowManager,
 )
+from .blend_loader import load_grease_pencil_to_mesh_node_tree
+
+
+def get_evaluated_geometry(
+    obj: Object, frame: int, layer: int, context: Context
+) -> tuple[GeometrySet, Object]:
+    temp_mesh_data_block = bpy.data.meshes.new("TEMP_MESH")
+    temp_obj = bpy.data.objects.new("TEMP", temp_mesh_data_block)
+    bpy.context.collection.objects.link(temp_obj)
+    with bpy.context.temp_override(
+        selected_objects=[temp_obj], object=temp_obj, active_object=temp_obj
+    ):
+        bpy.ops.object.mode_set(mode="OBJECT")
+        geo_node_modifier: None | Modifier = temp_obj.modifiers.new("GeoNodes", "NODES")
+        assert isinstance(geo_node_modifier, NodesModifier)
+        ng = load_grease_pencil_to_mesh_node_tree()
+        assert ng is not None
+        geo_node_modifier.node_group = ng
+        assert geo_node_modifier.properties is not None
+        # Object input
+        geo_node_modifier.properties.inputs.Socket_8.value = obj  # type: ignore
+        # Layer Index Input
+        geo_node_modifier.properties.inputs.Socket_12.value = layer  # type: ignore
+        # Fill Mode Input
+        geo_node_modifier.properties.inputs.Socket_9.value = "Triangles"  # type: ignore
+        # Fill Rule Input
+        geo_node_modifier.properties.inputs.Socket_10.value = "Even-Odd"  # type: ignore
+        # Resample Curves Input
+        geo_node_modifier.properties.inputs.Socket_6.value = True  # type: ignore
+        # Resample Method
+        geo_node_modifier.properties.inputs.Socket_4.value = "Evaluated"  # type: ignore
+        # Resample Count
+        geo_node_modifier.properties.inputs.Socket_7.value = 30  # type: ignore
+        # Resample Length
+        geo_node_modifier.properties.inputs.Socket_3.value = 0.01  # type: ignore
+
+        depsgraph: bpy.types.Depsgraph = bpy.context.evaluated_depsgraph_get()
+        object_eval = depsgraph.id_eval_get(temp_obj)
+        data = object_eval.evaluated_geometry()
+        return data, temp_obj
 
 
 class GreasyGreasePencilDrawing:
     def __init__(self) -> None:
-        pass
+        self.fills = []
+        self.strokes = []
 
 
 class GreasyGreasePencilFrame:
     def __init__(self, index: int) -> None:
         self.frame_index = index
         self.drawings: list[GreasyGreasePencilDrawing] = []
+        self.vertices: list[float] = []
+        self.attributes: list[float] = []
 
-    def add_layer(self, layer: GreasePencilLayer, frame: GreasePencilFrame):
-        drawing = frame.drawing
-        if drawing == None:
+    def add_layer(
+        self,
+        obj: Object,
+        layer_index: int,
+        layer: GreasePencilLayer,
+        frame: GreasePencilFrame,
+        context: Context,
+    ):
+        assert obj is not None
+        temp_obj = None
+        try:
+            geo, temp_obj = get_evaluated_geometry(
+                obj, frame.frame_number, layer_index, context
+            )
+            print("GOT GEO")
+            # drawing = frame.drawing
             return
-        pass
+        finally:
+            if temp_obj != None:
+                bpy.data.objects.remove(temp_obj)
 
 
 class GreasyGreasePencilLayerDefinition:
@@ -57,7 +122,12 @@ class GreasyGreasePencilLayerDefinition:
 
 class GreasyGreasePencilObjectDefinition:
     def __init__(
-        self, name: str, materials: IDMaterials, layers: GreasePencilv3Layers
+        self,
+        name: str,
+        materials: IDMaterials,
+        layers: GreasePencilv3Layers,
+        context: Context,
+        obj: Object,
     ) -> None:
         self.name = name
         self.layers = []
@@ -74,13 +144,15 @@ class GreasyGreasePencilObjectDefinition:
         def get_frame_key(item: GreasyGreasePencilFrame):
             return item.frame_index
 
-        self.frames = sorted(self.add_frames(layers).values(), key=get_frame_key)
+        self.frames = sorted(
+            self.add_frames(obj, layers, context).values(), key=get_frame_key
+        )
 
     def add_frames(
-        self, layers: GreasePencilv3Layers
+        self, obj: Object, layers: GreasePencilv3Layers, context: Context
     ) -> dict[int, GreasyGreasePencilFrame]:
         result: dict[int, GreasyGreasePencilFrame] = {}
-        for layer in layers:
+        for layer_index, layer in enumerate(layers):
             frames = layer.frames
             if frames == None:
                 continue
@@ -89,9 +161,10 @@ class GreasyGreasePencilObjectDefinition:
                 if frame.frame_number not in result:
                     current_greasy_frame = GreasyGreasePencilFrame(frame.frame_number)
                     result[frame.frame_number] = current_greasy_frame
+                    context.scene.frame_set(frame.frame_number)
                 else:
                     current_greasy_frame = result[frame.frame_number]
-                current_greasy_frame.add_layer(layer, frame)
+                current_greasy_frame.add_layer(obj, layer_index, layer, frame, context)
         return result
 
 
@@ -110,7 +183,10 @@ class GreasyGreasePencilMaterialDefinition:
 
 class GreasyFileFormat:
     def __init__(
-        self, collection: Collection, frame_range: collections.abc.Sequence[int]
+        self,
+        collection: Collection,
+        frame_range: collections.abc.Sequence[int],
+        context: Context,
     ):
         self.collection = collection
         self.grease_pencil_objects: list[GreasyGreasePencilObjectDefinition] = []
@@ -124,7 +200,11 @@ class GreasyFileFormat:
             assert isinstance(obj.data, GreasePencil)
             grease_pencil_data: GreasePencil = obj.data
             greasy_object = GreasyGreasePencilObjectDefinition(
-                obj.name, grease_pencil_data.materials, grease_pencil_data.layers
+                obj.name,
+                grease_pencil_data.materials,
+                grease_pencil_data.layers,
+                context,
+                obj,
             )
             self.grease_pencil_objects.append(greasy_object)
             for material_slot in obj.material_slots:
@@ -136,5 +216,6 @@ class GreasyFileFormat:
                         GreasyGreasePencilMaterialDefinition(mat)
                     )
 
-    def encode_data(self):
-        return []
+    def encode_data(self) -> Buffer:
+        buffer = bytes([])
+        return buffer

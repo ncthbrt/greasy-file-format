@@ -19,7 +19,7 @@ def get_path(library_name="GreasePencilExporter.blend"):
 
 def load(library_name="GreasePencilExporter.blend"):
     path = get_path(library_name=library_name)
-    return bpy.data.libraries.load(path, link=False)
+    return bpy.data.libraries.load(path, link=True)
 
 
 def _create_or_update_linked_lib_impl(library_name="GreasePencilExporter.blend"):
@@ -46,12 +46,13 @@ def _find_node_tree(group_name, library_name="GreasePencilExporter.blend"):
     return None
 
 
-def load_node_tree(
-    group_name, library_name="GreasePencilExporter.blend"
-) -> bpy.types.GeometryNodeTree | None:
+def load_grease_pencil_to_mesh_node_tree(
+    library_name="GreasePencilExporter.blend",
+) -> bpy.types.NodeTree | None:
+    group_name = "Grease Pencil to Mesh"
     found_group = _find_node_tree(group_name, library_name)
     if found_group is None:
-        with load(library_name=library_name) as (_, data_to):
+        with load(library_name=library_name) as (_, data_to):  # type: ignore
             data_to.node_groups.append(group_name)
         return _find_node_tree(group_name, library_name)
     else:
@@ -61,4 +62,4 @@ def load_node_tree(
 @persistent
 def create_or_update_linked_lib(_):
     _create_or_update_linked_lib_impl()
-    load_node_tree("Grease Pencil to Mesh")
+    load_grease_pencil_to_mesh_node_tree()

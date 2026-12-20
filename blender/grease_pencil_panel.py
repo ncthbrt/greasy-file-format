@@ -4,6 +4,7 @@ from bpy.types import Context
 from bpy_extras.io_utils import ExportHelper
 from rna_prop_ui import PropertyPanel
 from .greasy_file_format import GreasyFileFormat
+from typing_extensions import Buffer
 
 
 class GreasePencilExporterOperator(bpy.types.Operator):
@@ -26,11 +27,33 @@ class GreasePencilExporterOperator(bpy.types.Operator):
         frame_range: collections.abc.Sequence[int] = (
             collection.grease_pencil_export_frame_range
         )
-        file_format = GreasyFileFormat(collection, frame_range)
-        data = file_format.encode_data()
+        file_format = GreasyFileFormat(collection, frame_range, context)
+        data: Buffer = file_format.encode_data()
         with open(bpy.path.abspath(f"{output_path}"), "wb") as binary_file:
             binary_file.write(data)
         return {"FINISHED"}
+
+
+class GreasePencilFillPanel(bpy.types.Panel):
+    bl_idname = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_fill"
+    bl_label = "Fill Settings"
+    bl_parent_id = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_panel"
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "collection"
+    bl_options = set(["DEFAULT_CLOSED"])
+
+    @classmethod
+    def poll(cls, context: Context):
+        return context.collection != context.scene.collection
+
+    def draw(self, context: Context):
+        collection = context.collection
+        assert self.layout is not None
+        row = self.layout.row()
+        row.prop(collection, "grease_pencil_export_fill_method", text="Method")
+        row = self.layout.row()
+        row.prop(collection, "grease_pencil_export_fill_rule", text="Rule")
 
 
 class GreasePencilExporterResamplePanel(bpy.types.Panel):
@@ -56,7 +79,9 @@ class GreasePencilExporterResamplePanel(bpy.types.Panel):
         assert self.layout is not None
         row = self.layout.row()
         row.prop(collection, "grease_pencil_export_resample_mode")
+        row.enabled = collection.grease_pencil_export_resample_curves
         row = self.layout.row()
+        row.enabled = collection.grease_pencil_export_resample_curves
         if collection.grease_pencil_export_resample_mode == "Count":  # count
             row.prop(collection, "grease_pencil_export_resample_count")
         elif collection.grease_pencil_export_resample_mode == "Length":  # length
@@ -65,7 +90,7 @@ class GreasePencilExporterResamplePanel(bpy.types.Panel):
 
 class GreasePencilExporterPanel(bpy.types.Panel):
     bl_idname = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_panel"
-    bl_label = "Grease Pencil Exporter"
+    bl_label = "Greasy Exporter"
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "collection"
@@ -92,7 +117,7 @@ def register():
     bpy.types.Collection.grease_pencil_export_filepath = bpy.props.StringProperty(  # type: ignore
         name="File Path",
         description="Path to Greasy file",
-        default="/Untitled.greasy",
+        default="//Untitled.greasy",
         subtype="FILE_PATH",
         options={"OUTPUT_PATH"},
     )
@@ -101,6 +126,50 @@ def register():
         name="Resample Curves",
         description="Resample curves to reduce point count",
         default=False,
+    )
+
+    bpy.types.Collection.grease_pencil_export_fill_method = bpy.props.EnumProperty(  # type: ignore
+        name="Fill Method",
+        description="How to fill grease pencil curves",
+        items=(
+            (
+                "Triangles",
+                "Triangles",
+                "Fills are triangulated",
+                "",
+                0,
+            ),
+            (
+                "Ngons",
+                "N-gons",
+                "Fills allow n-gons",
+                "",
+                1,
+            ),
+        ),
+        default="Triangles",
+    )
+
+    bpy.types.Collection.grease_pencil_export_fill_rule = bpy.props.EnumProperty(  # type: ignore
+        name="Fill Rule",
+        description="Rule used to determine which regions are inside or outside",
+        items=(
+            (
+                "EvenOdd",
+                "Even-Odd",
+                "Alternate inside/outside based on crossing count",
+                "",
+                0,
+            ),
+            (
+                "NonZero",
+                "Non-Zero",
+                "Overlapping Curves with the same winding direction are filled as a union",
+                "",
+                1,
+            ),
+        ),
+        default="EvenOdd",
     )
 
     bpy.types.Collection.grease_pencil_export_resample_mode = bpy.props.EnumProperty(  # type: ignore

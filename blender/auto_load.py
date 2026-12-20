@@ -1,3 +1,5 @@
+from types import ModuleType
+
 import bpy
 import typing
 import inspect
@@ -13,8 +15,27 @@ __all__ = (
 
 blender_version = bpy.app.version
 
-modules = None
-ordered_classes = None
+modules: list[ModuleType]
+ordered_classes: list[
+    type[
+        bpy.types.Panel
+        | bpy.types.UIList
+        | bpy.types.Menu
+        | bpy.types.Header
+        | bpy.types.Operator
+        | bpy.types.KeyingSetInfo
+        | bpy.types.RenderEngine
+        | bpy.types.AssetShelf
+        | bpy.types.FileHandler
+        | bpy.types.PropertyGroup
+        | bpy.types.AddonPreferences
+        | bpy.types.NodeTree
+        | bpy.types.Node
+        | bpy.types.NodeSocket
+        | bpy.types.Gizmo
+        | bpy.types.GizmoGroup
+    ]
+]
 
 
 def init():

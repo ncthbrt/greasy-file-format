@@ -118,8 +118,10 @@ The first 8 bytes of a Greasy File are made up of the UTF-8 magic constant strin
 ### Stroke Materials
 ### Objects
 #### Layers
-### Frames
 ### Textures
+### Frames
+#### Strokes
+#### Meshes
 ### Vertex Buffers
 ### Index Buffers
 ### Stroke Point Attribute Buffers

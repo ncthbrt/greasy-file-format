@@ -1,4 +1,6 @@
-from typing import Self, Sequence, TypeVar, Callable
+from ast import Tuple
+from typing import Iterable, Self, Sequence, TypeVar, Callable
+from xml.etree.ElementTree import QName
 from typing_extensions import Buffer
 import bpy
 import struct
@@ -12,39 +14,150 @@ from bpy.types import (
     GreasePencilv3Layers,
     IDMaterials,
     Collection,
-    Depsgraph,
     Material,
     Object,
     GreasePencil,
     GeometrySet,
-    WindowManager,
 )
 from .blend_loader import load_grease_pencil_to_mesh_node_tree
 
 
 class VertexArena:
-    def __init__(self) -> None:
-        pass
+    def __init__(self, format="<f") -> None:
+        self.format = format
+        self.vertices = bytes()
+
+    def add(self, x: Iterable[float], padding: int) -> tuple[int, int]:
+        current = len(self.vertices)
+        temp = []
+        for a in x:
+            temp.append(struct.pack(self.format, a))
+        for i in range(0, padding):
+            temp.append(struct.pack(self.format, 0))
+        self.vertices = self.vertices.join(temp)
+        next = len(self.vertices)
+        return current, next
+
+    def add_vec2(self, x: tuple[float, float]) -> tuple[int, int]:
+        return self.add(x, 2)
+
+    def add_vec3(self, x: tuple[float, float, float]) -> tuple[int, int]:
+        return self.add(x, 1)
+
+    def add_vec4(self, x: tuple[float, float, float, float]) -> tuple[int, int]:
+        return self.add(x, 0)
+
+    def encode_data(self) -> bytes:
+        return self.vertices
 
 
 class IndexArena:
-    def __init__(self) -> None:
-        pass
+    def __init__(self, format="<I") -> None:
+        self.format = format
+        self.indices = bytes()
+
+    def add(self, x: Iterable[int], padding: int) -> int:
+        current = len(self.indices)
+        temp = []
+        for a in x:
+            temp.append(struct.pack(self.format, a))
+        for i in range(0, padding):
+            temp.append(0)
+        self.indices = self.indices.join(temp)
+        return current
+
+    def encode_data(self) -> bytes:
+        return self.indices
 
 
 class TextureArena:
     def __init__(self) -> None:
-        pass
+        self.textures = []
+        self.data = bytes()
+
+    def encode_data(self) -> bytes:
+        return self.data
+
+
+class ArenaCursor:
+    def __init__(self, float_format="<f", int_format="<i", uint_format="<I") -> None:
+        self.float_format = float_format
+        self.int_format = int_format
+        self.uint_format = uint_format
+        self.temp_buffer = bytes()
+
+    def __len__(self):
+        return len(self.temp_buffer)
+
+    def add_floats(self, x: Iterable[float]):
+        temp = []
+        for a in x:
+            temp.append(struct.pack(self.float_format, a))
+        self.temp_buffer = self.temp_buffer.join(temp)
+
+    def add_vec2(self, x: tuple[float, float]):
+        return self.add_floats(x)
+
+    def add_vec3(self, x: tuple[float, float, float]):
+        return self.add_floats(x)
+
+    def add_vec4(self, x: tuple[float, float, float, float]):
+        return self.add_floats(x)
+
+    def add_color(self, x: tuple[float, float, float, float]):
+        return self.add_floats(x)
+
+    def add_int(self, x: int):
+        temp = []
+        temp.append(struct.pack(self.int_format, x))
+        self.temp_buffer = self.temp_buffer.join(temp)
+
+    def add_uint(self, x: int):
+        temp = []
+        temp.append(struct.pack(self.uint_format, x))
+        self.temp_buffer = self.temp_buffer.join(temp)
+
+    def add_padding(self, padding: int):
+        for i in range(0, padding):
+            temp = []
+            temp.append(0)
+            self.temp_buffer = self.temp_buffer.join(temp)
 
 
 class StrokePointAttributeArena:
     def __init__(self) -> None:
-        pass
+        self.attributes = bytes()
+
+    def begin(self) -> ArenaCursor:
+        return ArenaCursor()
+
+    def commit(self, cursor: ArenaCursor) -> tuple[int, int]:
+        current = len(self.attributes)
+        padding = len(cursor) % 4
+        cursor.add_padding(padding)
+        self.attributes = self.attributes.join([cursor.temp_buffer])
+        return current, len(self.attributes)
+
+    def encode_data(self) -> bytes:
+        return self.attributes
 
 
 class MeshVertexAttributeArena:
     def __init__(self) -> None:
-        pass
+        self.attributes = bytes()
+
+    def begin(self) -> ArenaCursor:
+        return ArenaCursor()
+
+    def commit(self, cursor: ArenaCursor) -> tuple[int, int]:
+        current = len(self.attributes)
+        padding = len(cursor) % 4  # Always pad to next 4 bytes
+        cursor.add_padding(padding)
+        self.attributes = self.attributes.join([cursor.temp_buffer])
+        return current, len(self.attributes)
+
+    def encode_data(self) -> bytes:
+        return self.attributes
 
 
 class GreasyArenas:
@@ -53,6 +166,28 @@ class GreasyArenas:
         self.indices = IndexArena()
         self.stroke_point_attributes = StrokePointAttributeArena()
         self.mesh_vertex_attributes = MeshVertexAttributeArena()
+
+    def encode_data(self) -> bytes:
+        indices_data = self.indices.encode_data()
+        vertices_data = self.vertices.encode_data()
+        stroke_point_attributes_data = self.stroke_point_attributes.encode_data()
+        mesh_vertex_attributes_data = self.mesh_vertex_attributes.encode_data()
+        indices_length = len(indices_data)
+        vertices_length = len(vertices_data)
+        stroke_point_attributes_data_length = len(stroke_point_attributes_data)
+        mesh_vertex_attributes_data_length = len(mesh_vertex_attributes_data)
+        return bytes().join(
+            [
+                struct.pack("<I", indices_length),
+                indices_data,
+                struct.pack("<I", vertices_length),
+                vertices_data,
+                struct.pack("<I", stroke_point_attributes_data_length),
+                stroke_point_attributes_data,
+                struct.pack("<I", mesh_vertex_attributes_data_length),
+                mesh_vertex_attributes_data,
+            ]
+        )
 
 
 def get_evaluated_geometry(
@@ -106,8 +241,6 @@ class GreasyDrawing:
 class GreasyFrame:
     def __init__(self, index: int) -> None:
         self.frame_index = index
-        self.drawings: list[GreasyDrawing] = []
-        self.arenas = GreasyArenas()
 
     def add_layer(
         self,
@@ -223,6 +356,7 @@ class GreasyObjectDefinition:
         greasy_mesh_materials: list[GreasyMeshMaterialDefinition],
         greasy_stroke_materials: list[GreasyStrokeMaterialDefinition],
         greasy_frames: dict[int, GreasyFrame],
+        greasy_areans: GreasyArenas,
     ) -> None:
         self.name = name
         self.layers = []
@@ -297,6 +431,7 @@ class GreasyFile:
         self.objects: list[GreasyObjectDefinition] = []
         frames = {}
         self.textures = TextureArena()
+        self.arenas = GreasyArenas()
         for obj in collection.all_objects:
             assert obj is not None
             if obj.type != "GREASEPENCIL":
@@ -368,11 +503,14 @@ class GreasyFile:
             temp_buffer.append(o.encode_data())
         buffer = buffer.join(temp_buffer)
 
-        temp_buffer = [get_length(self.frames)]
-        # Textures
+        # TODO: Textures encoding
+        # buffer = buffer.join(temp_buffer)
 
         # Frames
         for o in self.frames:
             temp_buffer.append(o.encode_data())
-        buffer = buffer.join(self.frames)
+        buffer = buffer.join(temp_buffer)
+
+        buffer = buffer.join([self.arenas.encode_data()])
+
         return buffer

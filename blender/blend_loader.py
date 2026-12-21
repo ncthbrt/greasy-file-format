@@ -11,18 +11,18 @@ def _get_data_dir():
     return data_dir
 
 
-def get_path(library_name="GreasePencilExporter.blend"):
+def get_path(library_name="GreasyExporter.blend"):
     data_dir = _get_data_dir()
     path = os.path.join(data_dir, library_name)
     return path
 
 
-def load(library_name="GreasePencilExporter.blend"):
+def load(library_name="GreasyExporter.blend"):
     path = get_path(library_name=library_name)
     return bpy.data.libraries.load(path, link=True)
 
 
-def _create_or_update_linked_lib_impl(library_name="GreasePencilExporter.blend"):
+def _create_or_update_linked_lib_impl(library_name="GreasyExporter.blend"):
     data_dir = _get_data_dir()
     location = os.path.join(data_dir, library_name)
     shutil.copy2(
@@ -35,7 +35,7 @@ def _create_or_update_linked_lib_impl(library_name="GreasePencilExporter.blend")
         lib.reload()
 
 
-def _find_node_tree(group_name, library_name="GreasePencilExporter.blend"):
+def _find_node_tree(group_name, library_name="GreasyExporter.blend"):
     for node_group in bpy.data.node_groups:
         if (
             node_group.name == group_name
@@ -47,7 +47,7 @@ def _find_node_tree(group_name, library_name="GreasePencilExporter.blend"):
 
 
 def load_grease_pencil_to_mesh_node_tree(
-    library_name="GreasePencilExporter.blend",
+    library_name="GreasyExporter.blend",
 ) -> bpy.types.NodeTree | None:
     group_name = "Grease Pencil to Mesh"
     found_group = _find_node_tree(group_name, library_name)

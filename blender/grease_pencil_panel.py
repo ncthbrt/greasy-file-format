@@ -3,12 +3,12 @@ import bpy.path
 from bpy.types import Context
 from bpy_extras.io_utils import ExportHelper
 from rna_prop_ui import PropertyPanel
-from .greasy_file_format import GreasyFileFormat
+from .greasy_file_format import GreasyFile
 from typing_extensions import Buffer
 
 
 class GreasePencilExporterOperator(bpy.types.Operator):
-    bl_idname = "greasepencilexporter.export_operator"
+    bl_idname = "greasyexporter.export_operator"
     bl_label = "Export"
 
     @classmethod
@@ -27,7 +27,7 @@ class GreasePencilExporterOperator(bpy.types.Operator):
         frame_range: collections.abc.Sequence[int] = (
             collection.grease_pencil_export_frame_range
         )
-        file_format = GreasyFileFormat(collection, frame_range, context)
+        file_format = GreasyFile(collection, frame_range, context)
         data: Buffer = file_format.encode_data()
         with open(bpy.path.abspath(f"{output_path}"), "wb") as binary_file:
             binary_file.write(data)
@@ -35,9 +35,9 @@ class GreasePencilExporterOperator(bpy.types.Operator):
 
 
 class GreasePencilFillPanel(bpy.types.Panel):
-    bl_idname = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_fill"
+    bl_idname = "greasyexporter.COLLECTION_PT_grease_pencil_exporter_fill"
     bl_label = "Fill Settings"
-    bl_parent_id = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_panel"
+    bl_parent_id = "greasyexporter.COLLECTION_PT_grease_pencil_exporter_panel"
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "collection"
@@ -57,9 +57,9 @@ class GreasePencilFillPanel(bpy.types.Panel):
 
 
 class GreasePencilExporterResamplePanel(bpy.types.Panel):
-    bl_idname = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_resample"
+    bl_idname = "greasyexporter.COLLECTION_PT_grease_pencil_exporter_resample"
     bl_label = "Resample Curves"
-    bl_parent_id = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_panel"
+    bl_parent_id = "greasyexporter.COLLECTION_PT_grease_pencil_exporter_panel"
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "collection"
@@ -89,7 +89,7 @@ class GreasePencilExporterResamplePanel(bpy.types.Panel):
 
 
 class GreasePencilExporterPanel(bpy.types.Panel):
-    bl_idname = "greasepencilexporter.COLLECTION_PT_grease_pencil_exporter_panel"
+    bl_idname = "greasyexporter.COLLECTION_PT_grease_pencil_exporter_panel"
     bl_label = "Greasy Exporter"
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
@@ -155,21 +155,21 @@ def register():
         description="Rule used to determine which regions are inside or outside",
         items=(
             (
-                "EvenOdd",
+                "Even-Odd",
                 "Even-Odd",
                 "Alternate inside/outside based on crossing count",
                 "",
                 0,
             ),
             (
-                "NonZero",
+                "Non-Zero",
                 "Non-Zero",
                 "Overlapping Curves with the same winding direction are filled as a union",
                 "",
                 1,
             ),
         ),
-        default="EvenOdd",
+        default="Even-Odd",
     )
 
     bpy.types.Collection.grease_pencil_export_resample_mode = bpy.props.EnumProperty(  # type: ignore

@@ -1,6 +1,6 @@
+from typing import Sequence, TypeVar, Callable
 from typing_extensions import Buffer
 import bpy
-import collections.abc
 from bpy.types import (
     Modifier,
     NodesModifier,
@@ -21,15 +21,52 @@ from bpy.types import (
 from .blend_loader import load_grease_pencil_to_mesh_node_tree
 
 
+class VertexArena:
+    def __init__(self) -> None:
+        pass
+
+
+class IndexArena:
+    def __init__(self) -> None:
+        pass
+
+
+class TextureArena:
+    def __init__(self) -> None:
+        pass
+
+
+class StrokePointAttributeArena:
+    def __init__(self) -> None:
+        pass
+
+
+class MeshVertexAttributeArena:
+    def __init__(self) -> None:
+        pass
+
+
+class GreasePencilArenas:
+    def __init__(self) -> None:
+        self.vertices = VertexArena()
+        self.textures = TextureArena()
+        self.indices = IndexArena()
+        self.stroke_point_attributes = StrokePointAttributeArena()
+        self.mesh_vertex_attributes = MeshVertexAttributeArena()
+
+
 def get_evaluated_geometry(
-    obj: Object, frame: int, layer: int, context: Context
+    frame: int, obj: Object, layer: int, context: Context
 ) -> tuple[GeometrySet, Object]:
     temp_mesh_data_block = bpy.data.meshes.new("TEMP_MESH")
     temp_obj = bpy.data.objects.new("TEMP", temp_mesh_data_block)
-    bpy.context.collection.objects.link(temp_obj)
-    with bpy.context.temp_override(
+    context.collection.objects.link(temp_obj)
+    with context.temp_override(
         selected_objects=[temp_obj], object=temp_obj, active_object=temp_obj
     ):
+        collection = context.collection
+        assert collection is not None
+        context.scene.frame_set(frame)
         bpy.ops.object.mode_set(mode="OBJECT")
         geo_node_modifier: None | Modifier = temp_obj.modifiers.new("GeoNodes", "NODES")
         assert isinstance(geo_node_modifier, NodesModifier)
@@ -42,17 +79,17 @@ def get_evaluated_geometry(
         # Layer Index Input
         geo_node_modifier.properties.inputs.Socket_12.value = layer  # type: ignore
         # Fill Mode Input
-        geo_node_modifier.properties.inputs.Socket_9.value = "Triangles"  # type: ignore
+        geo_node_modifier.properties.inputs.Socket_9.value = collection.grease_pencil_export_fill_method  # type: ignore
         # Fill Rule Input
-        geo_node_modifier.properties.inputs.Socket_10.value = "Even-Odd"  # type: ignore
+        geo_node_modifier.properties.inputs.Socket_10.value = collection.grease_pencil_export_fill_rule  # type: ignore
         # Resample Curves Input
-        geo_node_modifier.properties.inputs.Socket_6.value = True  # type: ignore
+        geo_node_modifier.properties.inputs.Socket_6.value = collection.grease_pencil_export_resample_curves  # type: ignore
         # Resample Method
-        geo_node_modifier.properties.inputs.Socket_4.value = "Evaluated"  # type: ignore
+        geo_node_modifier.properties.inputs.Socket_4.value = collection.grease_pencil_export_resample_mode  # type: ignore
         # Resample Count
-        geo_node_modifier.properties.inputs.Socket_7.value = 30  # type: ignore
+        geo_node_modifier.properties.inputs.Socket_7.value = collection.grease_pencil_export_resample_count  # type: ignore
         # Resample Length
-        geo_node_modifier.properties.inputs.Socket_3.value = 0.01  # type: ignore
+        geo_node_modifier.properties.inputs.Socket_3.value = collection.grease_pencil_export_resample_length  # type: ignore
 
         depsgraph: bpy.types.Depsgraph = bpy.context.evaluated_depsgraph_get()
         object_eval = depsgraph.id_eval_get(temp_obj)
@@ -63,7 +100,7 @@ def get_evaluated_geometry(
 class GreasyGreasePencilDrawing:
     def __init__(self) -> None:
         self.fills = []
-        self.strokes = []
+        self.meshes = []
 
 
 class GreasyGreasePencilFrame:
@@ -85,7 +122,7 @@ class GreasyGreasePencilFrame:
         temp_obj = None
         try:
             geo, temp_obj = get_evaluated_geometry(
-                obj, frame.frame_number, layer_index, context
+                frame.frame_number, obj, layer_index, context
             )
             print("GOT GEO")
             # drawing = frame.drawing
@@ -120,7 +157,51 @@ class GreasyGreasePencilLayerDefinition:
                 self.mask_layers.append([mask_layer.name, mask_layer.invert])
 
 
-class GreasyGreasePencilObjectDefinition:
+class GreasyStrokeMaterialDefinition:
+    def __init__(self, material: Material) -> None:
+        self.name = material.name
+        assert material.grease_pencil is not None
+        grease_pencil_material = material.grease_pencil
+        self.alignment_mode = 0
+        if grease_pencil_material.alignment_mode == "OBJECT":
+            self.alignment_mode = 1
+        elif grease_pencil_material.alignment_mode == "FIXED":
+            self.alignment_mode = 2
+        self.alignment_rotation = grease_pencil_material.alignment_rotation
+        grease_pencil_material.color
+        self.fill_style = 0
+        if grease_pencil_material.fill_style == "GRADIENT":
+            self.fill_style = 1
+        elif grease_pencil_material.fill_style == "TEXTURE":
+            self.fill_style = 2
+            self.fill_texture = grease_pencil_material.fill_image
+
+
+class GreasyMeshMaterialDefinition:
+    def __init__(self, material: Material) -> None:
+        self.name = material.name
+        if material.grease_pencil is not None:
+            grease_pencil_material = material.grease_pencil
+            self.fill_style = 0
+            self.fill_texture
+            if grease_pencil_material.fill_style == "GRADIENT":
+                self.fill_style = 1
+            elif grease_pencil_material.fill_style == "TEXTURE":
+                self.fill_style = 2
+                self.fill_texture = grease_pencil_material.fill_image
+
+
+X = TypeVar("X")
+
+
+def find_index(lst: list[X], matches: Callable[[X], bool]) -> int:
+    for i, l in enumerate(lst):
+        if matches(l):
+            return i
+    return -1
+
+
+class GreasyObjectDefinition:
     def __init__(
         self,
         name: str,
@@ -128,15 +209,39 @@ class GreasyGreasePencilObjectDefinition:
         layers: GreasePencilv3Layers,
         context: Context,
         obj: Object,
+        greasy_mesh_materials: list[GreasyMeshMaterialDefinition],
+        greasy_stroke_materials: list[GreasyStrokeMaterialDefinition],
     ) -> None:
         self.name = name
         self.layers = []
-        self.materials = []
+        self.stroke_materials = []
+        self.mesh_materials = []
         for material in materials:
             if material is not None:
-                self.materials.append(material.name)
+                name = material.name
+
+                def matches_mesh_material(x: GreasyMeshMaterialDefinition) -> bool:
+                    return x.name == name
+
+                def matches_stroke_material(x: GreasyStrokeMaterialDefinition) -> bool:
+                    return x.name == name
+
+                self.stroke_materials.append(material.name)
+                self.stroke_materials.append(
+                    find_index(
+                        greasy_stroke_materials,
+                        matches_stroke_material,
+                    )
+                )
+                self.mesh_materials.append(
+                    find_index(
+                        greasy_mesh_materials,
+                        matches_mesh_material,
+                    )
+                )
             else:
-                self.materials.append(None)
+                self.mesh_materials.append(-1)
+                self.stroke_materials.append(-1)
         for layer in layers:
             self.layers.append(GreasyGreasePencilLayerDefinition(layer.name, layer))
         frames: dict[int, GreasyGreasePencilFrame] = {}
@@ -161,60 +266,59 @@ class GreasyGreasePencilObjectDefinition:
                 if frame.frame_number not in result:
                     current_greasy_frame = GreasyGreasePencilFrame(frame.frame_number)
                     result[frame.frame_number] = current_greasy_frame
-                    context.scene.frame_set(frame.frame_number)
                 else:
                     current_greasy_frame = result[frame.frame_number]
                 current_greasy_frame.add_layer(obj, layer_index, layer, frame, context)
         return result
 
 
-class GreasyGreasePencilMaterialDefinition:
-    def __init__(self, material: Material) -> None:
-        self.name = material.name
-        assert material.grease_pencil is not None
-        grease_pencil_material = material.grease_pencil
-        self.fill_style = 0
-        if grease_pencil_material.fill_style == "GRADIENT":
-            self.fill_style = 1
-        elif grease_pencil_material.fill_style == "TEXTURE":
-            self.fill_style = 2
-            self.fill_texture = grease_pencil_material.fill_image
-
-
-class GreasyFileFormat:
+class GreasyFile:
     def __init__(
         self,
         collection: Collection,
-        frame_range: collections.abc.Sequence[int],
+        frame_range: Sequence[int],
         context: Context,
     ):
-        self.collection = collection
-        self.grease_pencil_objects: list[GreasyGreasePencilObjectDefinition] = []
-        self.grease_pencil_materials: dict[
-            str, GreasyGreasePencilMaterialDefinition
-        ] = {}
-        for obj in self.collection.all_objects:
+        self.objects: list[GreasyObjectDefinition] = []
+        self.stroke_materials: list[GreasyStrokeMaterialDefinition] = []
+        self.mesh_materials: list[GreasyMeshMaterialDefinition] = []
+        for obj in collection.all_objects:
             assert obj is not None
             if obj.type != "GREASEPENCIL":
                 continue
             assert isinstance(obj.data, GreasePencil)
             grease_pencil_data: GreasePencil = obj.data
-            greasy_object = GreasyGreasePencilObjectDefinition(
+            # Add materials
+            for material_slot in obj.material_slots:
+                if material_slot.material is None:
+                    continue
+                mat = material_slot.material
+                mesh_material: GreasyMeshMaterialDefinition | None = None
+                for m in self.mesh_materials:
+                    if m.name == mat.name:
+                        mesh_material = m
+                        break
+                if mesh_material == None:
+                    mesh_material = GreasyMeshMaterialDefinition(mat)
+                    self.mesh_materials.append(mesh_material)
+                stroke_material: None | GreasyStrokeMaterialDefinition = None
+                for m in self.stroke_materials:
+                    if m.name == mat.name:
+                        stroke_material = m
+                        break
+                if stroke_material == None:
+                    stroke_material = GreasyStrokeMaterialDefinition(mat)
+                    self.stroke_materials.append(stroke_material)
+            greasy_object = GreasyObjectDefinition(
                 obj.name,
                 grease_pencil_data.materials,
                 grease_pencil_data.layers,
                 context,
                 obj,
+                self.mesh_materials,
+                self.stroke_materials,
             )
-            self.grease_pencil_objects.append(greasy_object)
-            for material_slot in obj.material_slots:
-                if material_slot.material is None:
-                    continue
-                mat = material_slot.material
-                if mat.name not in self.grease_pencil_materials:
-                    self.grease_pencil_materials[mat.name] = (
-                        GreasyGreasePencilMaterialDefinition(mat)
-                    )
+            self.objects.append(greasy_object)
 
     def encode_data(self) -> Buffer:
         buffer = bytes([])

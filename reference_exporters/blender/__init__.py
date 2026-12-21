@@ -16,8 +16,6 @@ from .blend_loader import create_or_update_linked_lib
 import bpy
 import msgpack
 
-print(msgpack.__file__)
-
 auto_load.init()
 
 

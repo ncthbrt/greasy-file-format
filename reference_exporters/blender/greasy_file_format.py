@@ -1,6 +1,7 @@
-from typing import Sequence, TypeVar, Callable
+from typing import Self, Sequence, TypeVar, Callable
 from typing_extensions import Buffer
 import bpy
+import struct
 from bpy.types import (
     Modifier,
     NodesModifier,
@@ -46,10 +47,9 @@ class MeshVertexAttributeArena:
         pass
 
 
-class GreasePencilArenas:
+class GreasyArenas:
     def __init__(self) -> None:
         self.vertices = VertexArena()
-        self.textures = TextureArena()
         self.indices = IndexArena()
         self.stroke_point_attributes = StrokePointAttributeArena()
         self.mesh_vertex_attributes = MeshVertexAttributeArena()
@@ -97,18 +97,17 @@ def get_evaluated_geometry(
         return data, temp_obj
 
 
-class GreasyGreasePencilDrawing:
+class GreasyDrawing:
     def __init__(self) -> None:
         self.fills = []
         self.meshes = []
 
 
-class GreasyGreasePencilFrame:
+class GreasyFrame:
     def __init__(self, index: int) -> None:
         self.frame_index = index
-        self.drawings: list[GreasyGreasePencilDrawing] = []
-        self.vertices: list[float] = []
-        self.attributes: list[float] = []
+        self.drawings: list[GreasyDrawing] = []
+        self.arenas = GreasyArenas()
 
     def add_layer(
         self,
@@ -130,6 +129,12 @@ class GreasyGreasePencilFrame:
         finally:
             if temp_obj != None:
                 bpy.data.objects.remove(temp_obj)
+
+    def merge(self, other: Self):
+        pass
+
+    def encode_data(self) -> bytes:
+        return bytes()
 
 
 class GreasyGreasePencilLayerDefinition:
@@ -176,6 +181,9 @@ class GreasyStrokeMaterialDefinition:
             self.fill_style = 2
             self.fill_texture = grease_pencil_material.fill_image
 
+    def encode_data(self) -> bytes:
+        return bytes()
+
 
 class GreasyMeshMaterialDefinition:
     def __init__(self, material: Material) -> None:
@@ -189,6 +197,9 @@ class GreasyMeshMaterialDefinition:
             elif grease_pencil_material.fill_style == "TEXTURE":
                 self.fill_style = 2
                 self.fill_texture = grease_pencil_material.fill_image
+
+    def encode_data(self) -> bytes:
+        return bytes()
 
 
 X = TypeVar("X")
@@ -211,6 +222,7 @@ class GreasyObjectDefinition:
         obj: Object,
         greasy_mesh_materials: list[GreasyMeshMaterialDefinition],
         greasy_stroke_materials: list[GreasyStrokeMaterialDefinition],
+        greasy_frames: dict[int, GreasyFrame],
     ) -> None:
         self.name = name
         self.layers = []
@@ -244,19 +256,17 @@ class GreasyObjectDefinition:
                 self.stroke_materials.append(-1)
         for layer in layers:
             self.layers.append(GreasyGreasePencilLayerDefinition(layer.name, layer))
-        frames: dict[int, GreasyGreasePencilFrame] = {}
 
-        def get_frame_key(item: GreasyGreasePencilFrame):
-            return item.frame_index
+        for frame in self.build_frames(obj, layers, context).values():
+            if frame.frame_index not in greasy_frames:
+                greasy_frames[frame.frame_index] = frame
+            else:
+                greasy_frames[frame.frame_index].merge(frame)
 
-        self.frames = sorted(
-            self.add_frames(obj, layers, context).values(), key=get_frame_key
-        )
-
-    def add_frames(
+    def build_frames(
         self, obj: Object, layers: GreasePencilv3Layers, context: Context
-    ) -> dict[int, GreasyGreasePencilFrame]:
-        result: dict[int, GreasyGreasePencilFrame] = {}
+    ) -> dict[int, GreasyFrame]:
+        result: dict[int, GreasyFrame] = {}
         for layer_index, layer in enumerate(layers):
             frames = layer.frames
             if frames == None:
@@ -264,12 +274,15 @@ class GreasyObjectDefinition:
             for frame in layer.frames:
                 current_greasy_frame = None
                 if frame.frame_number not in result:
-                    current_greasy_frame = GreasyGreasePencilFrame(frame.frame_number)
+                    current_greasy_frame = GreasyFrame(frame.frame_number)
                     result[frame.frame_number] = current_greasy_frame
                 else:
                     current_greasy_frame = result[frame.frame_number]
                 current_greasy_frame.add_layer(obj, layer_index, layer, frame, context)
         return result
+
+    def encode_data(self) -> bytes:
+        return bytes()
 
 
 class GreasyFile:
@@ -279,9 +292,11 @@ class GreasyFile:
         frame_range: Sequence[int],
         context: Context,
     ):
-        self.objects: list[GreasyObjectDefinition] = []
         self.stroke_materials: list[GreasyStrokeMaterialDefinition] = []
         self.mesh_materials: list[GreasyMeshMaterialDefinition] = []
+        self.objects: list[GreasyObjectDefinition] = []
+        frames = {}
+        self.textures = TextureArena()
         for obj in collection.all_objects:
             assert obj is not None
             if obj.type != "GREASEPENCIL":
@@ -317,9 +332,47 @@ class GreasyFile:
                 obj,
                 self.mesh_materials,
                 self.stroke_materials,
+                frames,
+                self.arenas,
             )
+
             self.objects.append(greasy_object)
 
+        def get_frame_key(item: GreasyFrame):
+            return item.frame_index
+
+        self.frames = sorted(frames, key=get_frame_key)
+
     def encode_data(self) -> Buffer:
-        buffer = bytes([])
+        # Magic string and version header
+        major_version: bytes = struct.pack("<H", 0)
+        buffer = bytes().join(["GREASY".encode("UTF-8"), major_version])
+        # Front Matter
+        temp_buffer = []
+
+        def get_length(lst: list) -> bytes:
+            return struct.pack("<I", len(lst))
+
+        temp_buffer.append(get_length(self.mesh_materials))
+        for o in self.mesh_materials:
+            temp_buffer.append(o.encode_data())
+        buffer = buffer.join(temp_buffer)
+        temp_buffer = [get_length(self.stroke_materials)]
+
+        for o in self.stroke_materials:
+            temp_buffer.append(o.encode_data())
+        buffer = buffer.join(temp_buffer)
+
+        temp_buffer = [get_length(self.objects)]
+        for o in self.objects:
+            temp_buffer.append(o.encode_data())
+        buffer = buffer.join(temp_buffer)
+
+        temp_buffer = [get_length(self.frames)]
+        # Textures
+
+        # Frames
+        for o in self.frames:
+            temp_buffer.append(o.encode_data())
+        buffer = buffer.join(self.frames)
         return buffer

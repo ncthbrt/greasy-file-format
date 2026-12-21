@@ -1,0 +1,11 @@
+{
+    "blender.addon.sourceDirectory": "./reference_exporters/blender/",
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "python-envs.pythonProjects": [
+        {
+            "path": "reference_exporters/blender",
+            "envManager": "ms-python.python:venv",
+            "packageManager": "ms-python.python:pip"
+        }
+    ]
+}

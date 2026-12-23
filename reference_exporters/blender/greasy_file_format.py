@@ -56,15 +56,13 @@ class IndexArena:
         self.format = format
         self.indices = bytes()
 
-    def add(self, x: Iterable[int], padding: int) -> int:
+    def add_index(self, x: int) -> tuple[int, int]:
         current = len(self.indices)
         temp = []
-        for a in x:
-            temp.append(struct.pack(self.format, a))
-        for i in range(0, padding):
-            temp.append(0)
+        temp.append(struct.pack(self.format, x))
         self.indices = self.indices.join(temp)
-        return current
+        next = len(self.indices)
+        return current, next
 
     def encode_data(self) -> bytes:
         return self.indices
@@ -124,25 +122,7 @@ class ArenaCursor:
             self.temp_buffer = self.temp_buffer.join(temp)
 
 
-class StrokePointAttributeArena:
-    def __init__(self) -> None:
-        self.attributes = bytes()
-
-    def begin(self) -> ArenaCursor:
-        return ArenaCursor()
-
-    def commit(self, cursor: ArenaCursor) -> tuple[int, int]:
-        current = len(self.attributes)
-        padding = len(cursor) % 4
-        cursor.add_padding(padding)
-        self.attributes = self.attributes.join([cursor.temp_buffer])
-        return current, len(self.attributes)
-
-    def encode_data(self) -> bytes:
-        return self.attributes
-
-
-class MeshVertexAttributeArena:
+class AttributeArena:
     def __init__(self) -> None:
         self.attributes = bytes()
 
@@ -162,22 +142,27 @@ class MeshVertexAttributeArena:
 
 class GreasyArenas:
     def __init__(self) -> None:
+        self.strokes = AttributeArena()
         self.vertices = VertexArena()
         self.indices = IndexArena()
-        self.stroke_point_attributes = StrokePointAttributeArena()
-        self.mesh_vertex_attributes = MeshVertexAttributeArena()
+        self.stroke_point_attributes = AttributeArena()
+        self.mesh_vertex_attributes = AttributeArena()
 
     def encode_data(self) -> bytes:
         indices_data = self.indices.encode_data()
+        stroke_data = self.strokes.encode_data()
         vertices_data = self.vertices.encode_data()
         stroke_point_attributes_data = self.stroke_point_attributes.encode_data()
         mesh_vertex_attributes_data = self.mesh_vertex_attributes.encode_data()
+        stroke_data_length = len(stroke_data)
         indices_length = len(indices_data)
         vertices_length = len(vertices_data)
         stroke_point_attributes_data_length = len(stroke_point_attributes_data)
         mesh_vertex_attributes_data_length = len(mesh_vertex_attributes_data)
         return bytes().join(
             [
+                struct.pack("<I", stroke_data_length),
+                stroke_data,
                 struct.pack("<I", indices_length),
                 indices_data,
                 struct.pack("<I", vertices_length),
@@ -241,6 +226,7 @@ class GreasyDrawing:
 class GreasyFrame:
     def __init__(self, index: int) -> None:
         self.frame_index = index
+        self.objects = []
 
     def add_layer(
         self,
@@ -511,6 +497,7 @@ class GreasyFile:
             temp_buffer.append(o.encode_data())
         buffer = buffer.join(temp_buffer)
 
+        # Arenas
         buffer = buffer.join([self.arenas.encode_data()])
 
         return buffer

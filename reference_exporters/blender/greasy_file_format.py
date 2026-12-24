@@ -1,13 +1,12 @@
-from ast import Tuple
-from typing import Iterable, Self, Sequence, TypeVar, Callable
-from xml.etree.ElementTree import QName
-from typing_extensions import Buffer
+from abc import ABC, abstractmethod
+from itertools import repeat
+from math import ceil
+from typing import Any, Iterable, Self, Sequence, TypeVar, Callable
 import bpy
 import struct
 from bpy.types import (
     Modifier,
     NodesModifier,
-    Scene,
     Context,
     GreasePencilFrame,
     GreasePencilLayer,
@@ -77,76 +76,173 @@ class TextureArena:
         return self.data
 
 
-class ArenaCursor:
-    def __init__(self, float_format="<f", int_format="<i", uint_format="<I") -> None:
-        self.float_format = float_format
-        self.int_format = int_format
-        self.uint_format = uint_format
-        self.temp_buffer = bytes()
+INT32_TYPE_ID = 0
+UINT_TYPE_ID = 1
+FLOAT_TYPE_ID = 2
+VEC2_TYPE_ID = 3
+VEC3_TYPE_ID = 4
+FLOAT4_TYPE_ID = 5
+STRUCT_TYPE_ID = 6
+
+
+class StructEncoder(ABC):
+    @abstractmethod
+    def encode_data(self, values: dict[str, Any], top_level: bool) -> bytes:
+        """Encodes struct values to data."""
+
+    @abstractmethod
+    def get_stride(self, top_level: bool) -> int:
+        """Returns number of bytes until start of next data."""
+
+
+class StructField:
+    def __init__(
+        self, name: str, type_id: int, size: int, encoder: Callable[[Any], bytes]
+    ) -> None:
+        self.name = name
+        self.size = size
+        self.encoder = encoder
+        self.type_id = type_id
+
+    def encode_data(self, value: dict[str, Any]) -> bytes:
+        if self.name not in value:
+            return bytes(repeat(0, self.size))
+        else:
+            v = value[self.name]
+            return self.encode_data(v)
+
+    @classmethod
+    def float_field(cls, name: str) -> Self:
+        return cls(name, FLOAT_TYPE_ID, 4, lambda x: struct.pack("<f", x))
+
+    @classmethod
+    def float2_field(cls, name: str) -> Self:
+        def encode(value: Any) -> bytes:
+            temp: list[bytes] = []
+            for a in value:
+                temp.append(struct.pack("<f", a))
+            return bytes().join(temp)
+
+        return cls(name, VEC2_TYPE_ID, 8, encode)
+
+    @classmethod
+    def float3_field(cls, name: str) -> Self:
+        def encode(value: Any) -> bytes:
+            temp: list[bytes] = []
+            for a in value:
+                temp.append(struct.pack("<f", a))
+            # Add float padding
+            temp.append(struct.pack("<f", 0))
+            return bytes().join(temp)
+
+        return cls(name, VEC3_TYPE_ID, 16, encode)
+
+    @classmethod
+    def float4_field(cls, name: str) -> Self:
+        def encode(value: Any) -> bytes:
+            return struct.pack("<f", value)
+
+        return cls(name, FLOAT4_TYPE_ID, 16, encode)
+
+    @classmethod
+    def int_field(cls, name: str) -> Self:
+        def encode(value: Any) -> bytes:
+            return struct.pack("<i", value)
+
+        return cls(name, INT32_TYPE_ID, 4, encode)
+
+    @classmethod
+    def struct_field(cls, name: str, struct_layout: StructEncoder) -> Self:
+        def encode(value: Any) -> bytes:
+            return struct_layout.encode_data(value, False)
+
+        return cls(name, STRUCT_TYPE_ID, struct_layout.get_stride(False), encode)
+
+    @classmethod
+    def uint_field(cls, name: str) -> Self:
+        def encode(value: Any) -> bytes:
+            temp: list[bytes] = []
+            for a in value:
+                temp.append(struct.pack("<I", a))
+            return bytes().join(temp)
+
+        return cls(name, UINT_TYPE_ID, 4, encode)
+
+
+class StructLayout(StructEncoder):
+    def __init__(self) -> None:
+        self.fields: list[StructField] = []
+        self.size = 0
+
+    def add_field(self, field: StructField):
+        self.fields.append(field)
+        self.size += field.size
+
+    def get_stride(self) -> int:
+        return ceil(self.size / 4.0) * 4
+
+    def encode_data(self, values: dict[str, Any]) -> bytes:
+        result = []
+        for f in self.fields:
+            result.append(f.encode_data(values))
+        delta = self.get_stride() - len(result)
+        result.append(bytes(delta))
+        return bytes().join(result)
+
+    @classmethod
+    def layout_layout(cls) -> Self:
+        layout = cls()
+        layout.add_field(StructField.uint_field("type_id"))
+        layout.add_field(StructField.uint_field("size"))
+        return layout
+
+    def encode_layout(self) -> bytes:
+        layout = StructLayout.layout_layout()
+        field_count = len(self.fields)
+        result: list[bytes] = []
+        result.append(struct.pack("<I", field_count))
+        for f in self.fields:
+            result.append(layout.encode_data({"type_id": f.type_id, "size": f.size}))
+        return bytes().join(result)
+
+
+class StructArena:
+    def __init__(self, arena_layout: StructLayout) -> None:
+        self.data = []
+        self.size = 0
+        self.layout = arena_layout
+
+    def add(self, data: dict[str, Any]) -> tuple[int, int]:
+        start = self.size
+        self.data.append(data)
+        self.size += self.layout.get_stride()
+        return start, self.size
+
+    def encode_layout(self) -> bytes:
+        return self.layout.encode_layout()
 
     def __len__(self):
-        return len(self.temp_buffer)
-
-    def add_floats(self, x: Iterable[float]):
-        temp = []
-        for a in x:
-            temp.append(struct.pack(self.float_format, a))
-        self.temp_buffer = self.temp_buffer.join(temp)
-
-    def add_vec2(self, x: tuple[float, float]):
-        return self.add_floats(x)
-
-    def add_vec3(self, x: tuple[float, float, float]):
-        return self.add_floats(x)
-
-    def add_vec4(self, x: tuple[float, float, float, float]):
-        return self.add_floats(x)
-
-    def add_color(self, x: tuple[float, float, float, float]):
-        return self.add_floats(x)
-
-    def add_int(self, x: int):
-        temp = []
-        temp.append(struct.pack(self.int_format, x))
-        self.temp_buffer = self.temp_buffer.join(temp)
-
-    def add_uint(self, x: int):
-        temp = []
-        temp.append(struct.pack(self.uint_format, x))
-        self.temp_buffer = self.temp_buffer.join(temp)
-
-    def add_padding(self, padding: int):
-        for i in range(0, padding):
-            temp = []
-            temp.append(0)
-            self.temp_buffer = self.temp_buffer.join(temp)
-
-
-class AttributeArena:
-    def __init__(self) -> None:
-        self.attributes = bytes()
-
-    def begin(self) -> ArenaCursor:
-        return ArenaCursor()
-
-    def commit(self, cursor: ArenaCursor) -> tuple[int, int]:
-        current = len(self.attributes)
-        padding = len(cursor) % 4  # Always pad to next 4 bytes
-        cursor.add_padding(padding)
-        self.attributes = self.attributes.join([cursor.temp_buffer])
-        return current, len(self.attributes)
+        return self.size
 
     def encode_data(self) -> bytes:
-        return self.attributes
+        buffers = []
+        for b in self.data:
+            self.layout.encode_data(b)
+        return bytes().join(buffers)
+
+
+STROKE_LAYOUT = StructLayout()
+STROKE_POINT_LAYOUT = StructLayout()
+MESH_VERTEX_ATTRIBUTES_LAYOUT = StructLayout()
 
 
 class GreasyArenas:
     def __init__(self) -> None:
-        self.strokes = AttributeArena()
+        self.strokes = StructArena(STROKE_LAYOUT)
+        self.stroke_point_attributes = StructArena(STROKE_POINT_LAYOUT)
+        self.mesh_vertex_attributes = StructArena(MESH_VERTEX_ATTRIBUTES_LAYOUT)
         self.vertices = VertexArena()
         self.indices = IndexArena()
-        self.stroke_point_attributes = AttributeArena()
-        self.mesh_vertex_attributes = AttributeArena()
 
     def encode_data(self) -> bytes:
         indices_data = self.indices.encode_data()
@@ -154,22 +250,24 @@ class GreasyArenas:
         vertices_data = self.vertices.encode_data()
         stroke_point_attributes_data = self.stroke_point_attributes.encode_data()
         mesh_vertex_attributes_data = self.mesh_vertex_attributes.encode_data()
-        stroke_data_length = len(stroke_data)
-        indices_length = len(indices_data)
-        vertices_length = len(vertices_data)
-        stroke_point_attributes_data_length = len(stroke_point_attributes_data)
-        mesh_vertex_attributes_data_length = len(mesh_vertex_attributes_data)
+        stroke_data_offset = 0
+        indices_offset = stroke_data_offset + len(stroke_data)
+        vertices_offset = indices_offset + len(indices_data)
+        stroke_point_attributes_data_offset = vertices_offset + len(vertices_data)
+        mesh_vertex_attributes_data_length = stroke_point_attributes_data_offset + len(
+            stroke_point_attributes_data
+        )
         return bytes().join(
             [
-                struct.pack("<I", stroke_data_length),
-                stroke_data,
-                struct.pack("<I", indices_length),
-                indices_data,
-                struct.pack("<I", vertices_length),
-                vertices_data,
-                struct.pack("<I", stroke_point_attributes_data_length),
-                stroke_point_attributes_data,
+                struct.pack("<I", stroke_data_offset),
+                struct.pack("<I", indices_offset),
+                struct.pack("<I", vertices_offset),
+                struct.pack("<I", stroke_point_attributes_data_offset),
                 struct.pack("<I", mesh_vertex_attributes_data_length),
+                stroke_data,
+                indices_data,
+                vertices_data,
+                stroke_point_attributes_data,
                 mesh_vertex_attributes_data,
             ]
         )
@@ -464,7 +562,7 @@ class GreasyFile:
 
         self.frames = sorted(frames, key=get_frame_key)
 
-    def encode_data(self) -> Buffer:
+    def encode_data(self) -> bytes:
         # Magic string and version header
         major_version: bytes = struct.pack("<H", 0)
         buffer = bytes().join(["GREASY".encode("UTF-8"), major_version])

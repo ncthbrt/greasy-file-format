@@ -4,7 +4,7 @@ Greasy File Format Specification
 Version: v0.0.0 <br/>
 Last Updated: 20 December 2026
 
-> Note: The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED",  "MAY", and "OPTIONAL" in this document are to be interpreted as described in RFC 2119.
+> Note: The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED,  MAY, and OPTIONAL in this document are to be interpreted as described in RFC 2119.
 
 # Part I: Front-Matter
 
@@ -16,7 +16,7 @@ The creation of a new format is necessary because with the exception of Alembic,
 
 Alembic itself made design tradeoffs that make it less appealing for game engine usage for this use case: It typically produces quite large files and in our experience has a surfacing workflow that typically does not map particularly well to that of most game engines.
 
-Another possible alternative to Alembic is using a technique known as "Vertex Animation Textures" (VATs). Quite simply put, this approch bakes vertex attributes into one or more lossless texture formats which are then read by specialized shaders which apply the vertex attributes to geometry. This is usually more storage efficient than Alembic and so is quite commonly used in VFX  workflows. However VATs also carry some undesireable traits: they are not suitable for varying topology and have size limits that correspond to the limits of the underlying texture. As an ad-hoc format, solutions of course could be found for these limitations, but ultimately it felt just as much work to design a binary format that is inherently suitable for frame based 3D animation.
+Another possible alternative to Alembic is using a technique known as Vertex Animation Textures (VATs). Quite simply put, this approch bakes vertex attributes into one or more lossless texture formats which are then read by specialized shaders which apply the vertex attributes to geometry. This is usually more storage efficient than Alembic and so is quite commonly used in VFX  workflows. However VATs also carry some undesireable traits: they are not suitable for varying topology and have size limits that correspond to the limits of the underlying texture. As an ad-hoc format, solutions of course could be found for these limitations, but ultimately it felt just as much work to design a binary format that is inherently suitable for frame based 3D animation.
 
 The Greasy file format is the result of these efforts. 
 
@@ -71,6 +71,7 @@ Both exporters and importers _SHOULD_ expose settings to allow for tuning of per
 
 ## Binary Format
 
+
 ### Types
 
 #### Integers
@@ -112,14 +113,122 @@ Data within a polymorphic field is preceeded by two `u32` values: the first repr
 
 ## Layout
 
+```mermaid
+---
+config:
+  theme: forest  
+  treeView:
+    markdownAlwaysOn: true
+---
+treeView-beta
+greasy_file
+    '"GREASY"'
+    major_version
+    header/
+        gradients/
+            count: u32
+            values: list<Gradient>/
+                size: offset
+                value: Gradient/
+                    base_color: color
+                    type: u8
+                    color_mode: u8
+                    interpolation: u8
+                    padding: u8
+                    stops/                    
+                        count: u32
+                        values*/
+                            size: offset
+                            color: color
+                            position: f32
+
+        textures/
+            count: u32
+            values*/
+                size: offset
+                name: string
+                texture_format: Enum<TEXTURE_FORMAT, u16>
+        mesh_materials/
+        stroke_materials/
+        objects/            
+        layers/            
+        buffer_layouts/            
+            strokes/
+            stroke_positions/
+            stroke_point_attributes/
+            meshes/
+            mesh_triangle_indices/
+            mesh_vertex_positions/
+            mesh_vertex_attributes/
+    texture_data/        
+    frames/
+        frame_number
+        layers/
+            layer_index
+            stroke_count
+            stroke_point_count
+            mesh_count
+            mesh_triangle_count
+            mesh_point_count
+        buffers/            
+            strokes
+            stroke_positions
+            stroke_point_attributes
+            meshes
+            mesh_triangle_indices
+            mesh_vertex_positions
+            mesh_vertex_attributes
+```
+
 ### Magic String and Major Version
-The first 8 bytes of a Greasy File are made up of the UTF-8 magic constant string `"GREASY"` and then a `u16` value denoting the *major* greasy version of the file.
+```mermaid
+---
+config:
+  theme: forest  
+  packet:
+    showBits: true
+    bitOrder: ascending
+    bitsPerRow: 8
+---
+packet
+0-5: "'GREASY'"
+6-7: "Version"
+```
+The first 8 bytes of a Greasy File are made up of the UTF-8 magic constant string `GREASY` and then a `u16` value denoting the *major* greasy version of the file.
 ### Mesh Materials
+```mermaid
+---
+config:
+  theme: forest    
+---
+block
+columns 3
+  block:ID:3
+    count
+    block:Materials
+        0
+        1
+        rest["..."]
+    end
+  end    
+  block:MaterialDefn:3
+    name
+    fill_style
+    fill_resource
+  end
+  block:FillDefn
+    texture
+  end
+  0 --> MaterialDefn
+  fill_resource --> FillDefn
+```
 ### Stroke Materials
 ### Objects
 #### Layers
 ### Textures
 ### Frames
+#### Frame Header
+#### Frame Buffer
 #### Strokes
 #### Meshes
 ### Vertex Buffers

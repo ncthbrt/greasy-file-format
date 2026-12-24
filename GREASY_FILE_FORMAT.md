@@ -114,14 +114,8 @@ Data within a polymorphic field is preceeded by two `u32` values: the first repr
 ## Layout
 
 ```mermaid
----
-config:
-  theme: forest  
-  treeView:
-    markdownAlwaysOn: true
----
 treeView-beta
-    '"GREASY"'
+    '"GREASY": const_string'
     major_version: u16
     frontmatter: Frontmatter/
       gradients: Array<Gradient>/
@@ -129,11 +123,11 @@ treeView-beta
           values: Sized<Gradient>*/
               size: u32
               value: Gradient/
-                  base_color: Vec4<f32>
                   type: u8
                   color_mode: u8
                   interpolation: u8
-                  padding: u8
+                  _RESERVED: u8
+                  base_color: Vec4<f32>
                   stops: Array<GradientStop>/         
                       count: u32
                       values: Sized<GradientStop>*/
@@ -145,22 +139,50 @@ treeView-beta
           count: u32
           values: Sized<TextureDefinition>*/
               size: u32
-              value: Texture/
+              value: TextureDefinition/
                 name: string
                 texture_format: Enum<TEXTURE_FORMAT, u16>
-                texture_size: offset
+                texture_size: u32
       mesh_materials: Array<MeshMaterial>/
         count: u32
         values: Sized<MeshMaterial>*/
           size: u32
           value: MeshMaterial/
-            TODO
+            name: string
+            fill_style: Enum<FILL_STYLE, u4>
+            flags:u4/
+              holdout: bool
+              clip_image: bool
+              _RESERVED: u2
+            fill_index: u32
+            base_color: Vec4<f32>
+            blend: f32
+            offset: Vec2<f32>
+            rotation: f32
+            scale: Vec2<f32>
       stroke_materials: Array<StrokeMaterial>/
         count: u32
         values: Sized<StrokeMaterial>*/
           size: u32
           value: StrokeMaterial/
-            TODO
+            line_type: Enum<LINE_TYPE, u8>
+            line_style: Enum<STROKE_STYLE, u8>
+            placement: Enum<STROKE_PLACEMENT, u8>
+            alignment: Enum<LINE_ALIGNMENT, u4>            
+            flags:u4/
+              holdout: bool
+              self_overlap: bool
+              _RESERVED: u2
+            base_color: Vec4<f32>
+            spacing: f32
+            rotation: f32
+            randomize_size: f32
+            randomize_strength: f32
+            randomize_rotation: f32
+            randomize_hue: f32
+            randomize_saturation: f32
+            randomize_value: f32
+            noise_scale: f32
       objects: Array<ObjectDefinition>/
         count: u32
         values: Sized<ObjectDefinition>*/
@@ -175,9 +197,10 @@ treeView-beta
           value: LayerDefinition/
             name: string
             object_index: u32
-            flags:
+            blend_mode: Enum<BLEND_MODE, u4>
+            flags: u4/
               use_lights: bool
-              blend_mode: Enum<BLEND_MODE, u4>
+              _RESERVED: u3
             opacity: f32
             translation: Vec3<f32>
             rotation_euler: Vec3<f32>
@@ -189,26 +212,39 @@ treeView-beta
               count: u32
               values: Sized<Mask>*/
                 size: u32
-                value:/
+                value: Mask/
                   layer_index: u32
       buffer_layouts: Array<BufferLayout>/
           count: u32
-          values: Sized<BufferLayout>/
-            TODO
-            size: u32
-            stroke_attributes: BufferLayout/
-            size: u32
-            stroke_positions: BufferLayout/
-            size: u32
-            stroke_point_attributes: BufferLayout/
-            size: u32
-            meshe_attributes: BufferLayout/
-            size: u32
-            mesh_triangle_indices: BufferLayout/
-            size: u32
-            mesh_vertex_positions: BufferLayout/
-            size: u32
-            mesh_vertex_attributes: BufferLayout/
+          values:/           
+            strokes: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
+            stroke_positions: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
+            stroke_point_attributes: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
+            meshes: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
+            mesh_triangle_indices: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
+            mesh_vertex_positions: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
+            mesh_vertex_attributes: Sized<BufferLayout>/
+              size: u32
+              value: BufferLayout/
+                buffer_stride: u32
   texture_data: OpaqueBuffer<u8>/     
     size: u32
     data: u8*/
@@ -228,13 +264,27 @@ treeView-beta
             mesh_triangle_count: u32
             mesh_point_count: u32
       buffers: OpaqueBuffer<u8>/
-          stroke_attributes: OpaqueBuffer<u8>
-          stroke_positions: OpaqueBuffer<u8>
-          stroke_point_attributes: OpaqueBuffer<u8>
-          mesh_attributes: OpaqueBuffer<u8>
-          mesh_triangle_indices: OpaqueBuffer<u8>
-          mesh_vertex_positions: OpaqueBuffer<u8>
-          mesh_vertex_attributes: OpaqueBuffer<u8>
+          strokes: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
+          stroke_positions: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
+          stroke_point_attributes: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
+          meshes: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
+          mesh_triangle_indices: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
+          mesh_vertex_positions: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
+          mesh_vertex_attributes: OpaqueBuffer<u8>/
+            size: u32
+            data: u8*/
 ```
 
 ### Magic String and Major Version
@@ -252,6 +302,7 @@ packet
 6-7: "Version"
 ```
 The first 8 bytes of a Greasy File are made up of the UTF-8 magic constant string `GREASY` and then a `u16` value denoting the *major* greasy version of the file.
+
 ### Mesh Materials
 ```mermaid
 ---

@@ -121,63 +121,120 @@ config:
     markdownAlwaysOn: true
 ---
 treeView-beta
-greasy_file
     '"GREASY"'
-    major_version
-    header/
-        gradients/
-            count: u32
-            values: list<Gradient>/
-                size: offset
-                value: Gradient/
-                    base_color: color
-                    type: u8
-                    color_mode: u8
-                    interpolation: u8
-                    padding: u8
-                    stops/                    
-                        count: u32
-                        values*/
-                            size: offset
-                            color: color
+    major_version: u16
+    frontmatter: Frontmatter/
+      gradients: Array<Gradient>/
+          count: u32
+          values: Sized<Gradient>*/
+              size: u32
+              value: Gradient/
+                  base_color: Vec4<f32>
+                  type: u8
+                  color_mode: u8
+                  interpolation: u8
+                  padding: u8
+                  stops: Array<GradientStop>/         
+                      count: u32
+                      values: Sized<GradientStop>*/
+                          size: u32
+                          value: GradientStop/
+                            color: Vec4<f32>
                             position: f32
-
-        textures/
-            count: u32
-            values*/
-                size: offset
+      textures: Array<TextureDefinition>/
+          count: u32
+          values: Sized<TextureDefinition>*/
+              size: u32
+              value: Texture/
                 name: string
                 texture_format: Enum<TEXTURE_FORMAT, u16>
-        mesh_materials/
-        stroke_materials/
-        objects/            
-        layers/            
-        buffer_layouts/            
-            strokes/
-            stroke_positions/
-            stroke_point_attributes/
-            meshes/
-            mesh_triangle_indices/
-            mesh_vertex_positions/
-            mesh_vertex_attributes/
-    texture_data/        
-    frames/
-        frame_number
-        layers/
-            layer_index
-            stroke_count
-            stroke_point_count
-            mesh_count
-            mesh_triangle_count
-            mesh_point_count
-        buffers/            
-            strokes
-            stroke_positions
-            stroke_point_attributes
-            meshes
-            mesh_triangle_indices
-            mesh_vertex_positions
-            mesh_vertex_attributes
+                texture_size: offset
+      mesh_materials: Array<MeshMaterial>/
+        count: u32
+        values: Sized<MeshMaterial>*/
+          size: u32
+          value: MeshMaterial/
+            TODO
+      stroke_materials: Array<StrokeMaterial>/
+        count: u32
+        values: Sized<StrokeMaterial>*/
+          size: u32
+          value: StrokeMaterial/
+            TODO
+      objects: Array<ObjectDefinition>/
+        count: u32
+        values: Sized<ObjectDefinition>*/
+          size: u32
+          value: ObjectDefinition/
+            name: string
+            stroke_depth_order: Enum<STROKE_DEPTH_ORDER, u8>
+      layers: Array<LayerDefinition>/
+        count: u32
+        values: Sized<LayerDefinition>*/
+          size: u32
+          value: LayerDefinition/
+            name: string
+            object_index: u32
+            flags:
+              use_lights: bool
+              blend_mode: Enum<BLEND_MODE, u4>
+            opacity: f32
+            translation: Vec3<f32>
+            rotation_euler: Vec3<f32>
+            scale: Vec3<f32>
+            tint_color: Vec4<f32>
+            tint_factor: f32
+            radius_offset: f32
+            masks: Array<Mask>/
+              count: u32
+              values: Sized<Mask>*/
+                size: u32
+                value:/
+                  layer_index: u32
+      buffer_layouts: Array<BufferLayout>/
+          count: u32
+          values: Sized<BufferLayout>/
+            TODO
+            size: u32
+            stroke_attributes: BufferLayout/
+            size: u32
+            stroke_positions: BufferLayout/
+            size: u32
+            stroke_point_attributes: BufferLayout/
+            size: u32
+            meshe_attributes: BufferLayout/
+            size: u32
+            mesh_triangle_indices: BufferLayout/
+            size: u32
+            mesh_vertex_positions: BufferLayout/
+            size: u32
+            mesh_vertex_attributes: BufferLayout/
+  texture_data: OpaqueBuffer<u8>/     
+    size: u32
+    data: u8*/
+  frames: Sized<Frame>*/
+    size: offset
+    value: Frame/
+      frame_number: u32
+      layers: Array<FrameLayer>/
+        count: u32
+        values*: Sized<FrameLayer>/
+          size: u32
+          value: FrameLayer/
+            layer_index: u32
+            stroke_count: u32
+            stroke_point_count: u32
+            mesh_count: u32
+            mesh_triangle_count: u32
+            mesh_point_count: u32
+      buffers: OpaqueBuffer<u8>/
+          stroke_attributes: OpaqueBuffer<u8>
+          stroke_positions: OpaqueBuffer<u8>
+          stroke_point_attributes: OpaqueBuffer<u8>
+          mesh_attributes: OpaqueBuffer<u8>
+          mesh_triangle_indices: OpaqueBuffer<u8>
+          mesh_vertex_positions: OpaqueBuffer<u8>
+          mesh_vertex_attributes: OpaqueBuffer<u8>
 ```
 
 ### Magic String and Major Version

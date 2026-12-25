@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Greasy File Format Specification</title>
+  <style>
+    body {
+      font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+      line-height: 1.4;
+    }
+
+    /* Remove default bullets */
+    .struct-tree,
+    .nested-tree-item {
+      list-style-type: none;
+    }
+
+    /* Remove margins and padding from the parent ul */
+    .struct-tree {
+      margin: 0;
+      padding: 0;
+    }
+
+    .nested-tree-item {
+      margin-left: 1em;
+      padding-left: 1em;
+    }
+
+    /* Style the caret/arrow */
+    .tree-caret {
+      cursor: pointer;
+      user-select: none;
+      margin-left: 0em;
+      /* Prevent text selection */
+    }
+
+    /* Create the caret/arrow with a unicode, and style it */
+    .tree-caret::before {
+      content: "▸";
+      color: black;
+      display: inline-block;
+      margin-right: 3px;
+    }
+
+    /* Rotate the caret/arrow icon when clicked on (using JavaScript) */
+    .tree-caret-down::before {
+      transform: rotate(90deg);
+    }
+
+    /* Hide the nested list */
+    .nested-tree-item {
+      display: none;
+    }
+
+    /* Show the nested list when the user clicks on the caret/arrow (with JavaScript) */
+    .active-tree-item {
+      display: block;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Greasy File Format Specification</h1>
+  <ul>
+    <li>Version: v0.0.1</li>
+    <li>Last Updated: 25 December 2026</li>
+  </ul>
+  <blockquote>
+    Note: The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, MAY, and
+    OPTIONAL
+    in this document are to be interpreted as described in RFC 2119.
+  </blockquote>
+  <section>
+    <h2>Part I: Introduction and Motivation</h2>
+
+    <p>The Greasy file format is intended to act as an export format for both Blender's Grease Pencil and frame based
+      mesh
+      animations suitable for use in game engines.</p>
+
+    <p>The creation of a new format is necessary because with the exception of Alembic, current available export formats
+      are unsuitable for exporting frame based 3D animation with varying topology.</p>
+
+    <p>Alembic itself made design tradeoffs that make it less appealing for game engine usage for this use case: It
+      typically produces quite large files and in our experience has a surfacing workflow that typically does not map
+      particularly
+      well to that of most game engines.</p>
+
+    <p>Another possible alternative to Alembic is using a technique known as Vertex Animation Textures (VATs). Quite
+      simply put, this approach bakes vertex attributes into one or more lossless texture formats which are then read by
+      specialized shaders which apply the vertex attributes to geometry. This is usually more storage efficient than
+      Alembic and so
+      is quite commonly used in VFX workflows.</p>
+    <p>However VATs also carry some undesireable traits: they are not suitable
+      for
+      varying topology and have size limits that correspond to the limits of the underlying texture. As an ad-hoc
+      format, solutions of course could be found for these limitations, but ultimately it felt just as much work to
+      design a
+      binary format that is inherently suitable for frame based 3D animation for vector and mesh assets.
+    </p>
+
+    <p>The Greasy file format is the result of these efforts.</p>
+  </section>
+  <section>
+    <h2>Design Considerations</h2>
+    <section>
+      <h3>1. Version Tolerance</h3>
+      <p>
+        The Greasy File Format aims to minimise breaking
+        changes. Additions of new attributes and fields <em>SHOULD NOT</em> introduce breaking changes to specification
+        compliant
+        exporters and importers.
+      </p>
+      <p>
+        A breaking change is defined as any change to the binary format that would prevent older versions of an
+        exporters
+        from producing a specification compliant file and perhaps more importantly would prevent an importer from being
+        able to parse a specification compliant file.
+      </p>
+      <p>
+        To denote when breaking changes, fixes, and additions occur, this specification follows [Semantic Versioning
+        2.0.0](https://semver.org/spec/v2.0.0.html).
+      </p>
+      <p>
+        However, beyond breaking changes, additions <em>MAY</em> introduce visual changes to expected output that differ
+        from
+        that
+        produced by older versions of specification compliant importers and exporters.
+      </p>
+    </section>
+    <section>
+      <h3>2. Reasonable File Sizes</h3>
+      <p>
+        The Greasy File Format aims to produce file sizes that are <em>reasonable</em> for wide animation use in games.
+        This is
+        a
+        soft design consideration and is dependant on the complexity of data and export settings.
+      </p>
+      <p>
+        To increase the specificity of this design consideration, it may suffice to state that
+        the size of files produced by exporters <em>SHOULD</em>
+        be approximately within the same order of magnitude as vertex animation textures and an order of magnitude
+        <em>less</em>
+        than
+        an Alembic file containing similar data.
+      </p>
+    </section>
+    <section>
+      <h3>3. Grease Pencil Compatibility</h3>
+      <p>
+        The Greasy File Format <em>SHOULD</em> aim to maintain parity with new grease pencil features when these become
+        available
+        in
+        a Blender LTS version.
+      </p>
+      <p>
+        However, due consideration should be given to instances where Blender introduces breaking Grease Pencil changes.
+        In
+        these instances, the calculus <em>SHOULD</em> veer towards compatibilty with earlier Greasy versions unless
+        maintaining
+        exporter compatibility becomes untenable. In such cases, a migration path <em>SHOULD</em> be given to users, and
+        attempts
+        made to shield the API surface of libraries from these changes.
+      </p>
+      <p>
+        Importers <em>MAY</em> choose to implement only a subset of grease pencil functionality. Feature Profiles may in
+        future
+        versions of this specification may be added to characterise importer support levels.
+      </p>
+    </section>
+    <section>
+      <h3>4. Support for memory streaming</h3>
+      <p>
+        For long animations with many elements, particularly on mobile or lower powered devices, animations may not fit
+        comfortably in CPU or GPU memory. The Greasy File Format <em>MUST</em> ensure that frame data can be streamed
+        into
+        memory
+        rather than requiring that the entire file be stored in memory before it can be displayed.
+      </p>
+    </section>
+    <section>
+      <h3>5. Realtime Rendering</h3>
+      <p>The Greasy File Format <em>MUST</em> be designed to support real-time/interactive frame rates. This
+        <em>MAY</em>
+        result in
+        visual
+        deviations from Blender's Grease Pencil implementation in the name of performance, though efforts
+        <em>SHOULD</em>
+        be
+        made
+        to
+        minimise the impact of such optimizations.
+      </p>
+    </section>
+    <section>
+      <h3>6. GPU friendly architecture</h3>
+      <p>
+        The Greasy File Format <em>MUST</em> be designed in a way that is amenable to GPU rendering and computation.
+      </p>
+      <p>
+        In particular, buffers <em>MUST</em> be able to be uploaded to the GPU without requiring additional CPU
+        transformations.
+        This
+        entails that GPU padding and alignment requirements are respected and that any vertex and index buffers can be
+        directly used to populate draw calls.
+      </p>
+      <p>
+        Materials <em>MUST</em> be sorted such that GPU batching is possible.
+      </p>
+    </section>
+    <section>
+      <h3>7. Performance Tuning</h3>
+      Both exporters and importers <em>SHOULD</em> expose settings to allow for tuning of performance characteristics.
+      The
+      Greasy
+      format <em>SHOULD</em> be able to function on a wide array of devices, and thus it is necessary to finely control
+      performance
+      even at the cost of visual fidelity.
+    </section>
+  </section>
+  <h2>Part II: Specification</h2>
+  <section>
+    <h3>Binary Format</h3>
+    <ul class="struct-tree">
+      <li>"GREASY": const_string</li>
+      <li>major_version: u16</li>
+      <li>
+        <span class="tree-caret">frontmatter: Frontmatter</span>
+        <ul class="nested-tree-item">
+          <li>
+          <li>frame_time: f32</li>
+          <span class="tree-caret">gradients: Array&lt;Gradient&gt;</span>
+          <ul class="nested-tree-item">
+            <li>count: u32</li>
+            <li><span class="tree-caret">values: Sized&lt;Gradient&gt;*</span>
+              <ul class="nested-tree-item">
+                <li>size: u32</li>
+                <li>value: Gradient/</li>
+                <li>type: u8</li>
+                <li>color_mode: u8</li>
+                <li>interpolation: u8</li>
+                <li>_RESERVED: u8</li>
+                <li>base_color: Vec4&lt;f32&gt;</li>
+                <li><span class="tree-caret">stops: Array&lt;GradientStop&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>count: u32</li>
+                    <li><span class="tree-caret">values: Sized&lt;GradientStop&gt;*</span>
+                      <ul class="nested-tree-item">
+                        <li>size: u32</li>
+                        <li><span class="tree-caret">value: GradientStop</span>
+                          <ul class="nested-tree-item">
+                            <li>color: Vec4&lt;f32&gt;</li>
+                            <li>position: f32</li>
+                          </ul>
+                        </li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+      </li>
+      <li><span class="tree-caret">textures: Array&lt;TextureDefinition&gt;</span>
+        <ul class="nested-tree-item">
+          <li>count: u32</li>
+          <li><span class="tree-caret">values: Sized&lt;TextureDefinition&gt;*</span>
+            <ul class="nested-tree-item">
+              <li>size: u32</li>
+              <li><span class="tree-caret"> value: TextureDefinition</span>
+                <ul class="nested-tree-item">
+                  <li>name: string</li>
+                  <li>texture_format: Enum&lt;TEXTURE_FORMAT, u16&gt;</li>
+                  <li>texture_size: u32</li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li>
+        <span class="tree-caret">mesh_materials: Array&lt;MeshMaterial&gt;</span>
+        <ul class="nested-tree-item">
+          <li>count: u32</li>
+          <li><span class="tree-caret">values: Sized&lt;MeshMaterial&gt;*</span>
+            <ul class="nested-tree-item">
+              <li>size: u32</li>
+              <li><span class="tree-caret">value: MeshMaterial</span>
+                <ul class="nested-tree-item">
+                  <li>name: string</li>
+                  <li>fill_style: Enum&lt;FILL_STYLE, u4&gt;</li>
+                  <li><span class="tree-caret">flags:u4</span>
+                    <ul class="nested-tree-item">
+                      <li>holdout: bool</li>
+                      <li>clip_image: bool</li>
+                      <li>_RESERVED: u2</li>
+                    </ul>
+                  </li>
+                  <li>fill_index: u32</li>
+                  <li>base_color: Vec4&lt;f32&gt;</li>
+                  <li>blend: f32</li>
+                  <li>offset: Vec2&lt;f32&gt;</li>
+                  <li>rotation: f32</li>
+                  <li>scale: Vec2&lt;f32&gt;</li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li><span class="tree-caret">stroke_materials: Array&lt;StrokeMaterial&gt;</span>
+        <ul class="nested-tree-item">
+          <li>count: u32</li>
+          <li><span class="tree-caret">values: Sized&lt;StrokeMaterial&gt;*</span>
+            <ul class="nested-tree-item">
+              <li>size: u32</li>
+              <li><span class="tree-caret">value: StrokeMaterial</span>
+                <ul class="nested-tree-item">
+                  <li>line_type: Enum&lt;LINE_TYPE, u8&gt;</li>
+                  <li>line_style: Enum&lt;STROKE_STYLE, u8&gt;</li>
+                  <li>placement: Enum&lt;STROKE_PLACEMENT, u8&gt;</li>
+                  <li>alignment: Enum&lt;LINE_ALIGNMENT, u4&gt;</li>
+                  <li><span class="tree-caret">flags:u4</span>
+                    <ul class="nested-tree-item">
+                      <li>holdout: bool</li>
+                      <li>self_overlap: bool</li>
+                      <li>_RESERVED: u2</li>
+                    </ul>
+                  </li>
+                  <li>base_color: Vec4&lt;f32&gt;</li>
+                  <li>spacing: f32</li>
+                  <li>rotation: f32</li>
+                  <li>randomize_size: f32</li>
+                  <li>randomize_strength: f32</li>
+                  <li>randomize_rotation: f32</li>
+                  <li>randomize_hue: f32</li>
+                  <li>randomize_saturation: f32</li>
+                  <li>randomize_value: f32</li>
+                  <li>noise_scale: f32</li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li><span class="tree-caret">objects: Array&lt;ObjectDefinition&gt;</span>
+        <ul class="nested-tree-item">
+          <li>count: u32</li>
+          <li><span class="tree-caret">values: Sized&lt;ObjectDefinition&gt;*</span>
+            <ul class="nested-tree-item">
+              <li>size: u32</li>
+              <li><span class="tree-caret">value: ObjectDefinition</span>
+                <ul class="nested-tree-item">
+                  <li>name: string</li>
+                  <li>stroke_depth_order: Enum&lt;STROKE_DEPTH_ORDER, u8&gt;</li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li><span class="tree-caret">layers: Array&lt;LayerDefinition&gt;</span>
+        <ul class="nested-tree-item">
+          <li>count: u32</li>
+          <li><span class="tree-caret">values: Sized&lt;LayerDefinition&gt;*</span>
+            <ul class="nested-tree-item">
+              <li>size: u32</li>
+              <li>value: LayerDefinition/</li>
+              <li>name: string</li>
+              <li>object_index: u32</li>
+              <li>blend_mode: Enum&lt;BLEND_MODE, u4&gt;</li>
+              <li><span class="tree-caret">flags: u4</span>
+                <ul class="nested-tree-item">
+                  <li>use_lights: bool</li>
+                  <li>_RESERVED: u3</li>
+                </ul>
+              </li>
+              <li>opacity: f32</li>
+              <li>translation: Vec3&lt;f32&gt;</li>
+              <li>rotation_euler: Vec3&lt;f32&gt;</li>
+              <li>scale: Vec3&lt;f32&gt;</li>
+              <li>tint_color: Vec4&lt;f32&gt;</li>
+              <li>tint_factor: f32</li>
+              <li>radius_offset: f32</li>
+              <li><span class="tree-caret">masks: Array&lt;Mask&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>count: u32</li>
+                  <li><span class="tree-caret">values: Sized&lt;Mask&gt;*</span>
+                    <ul class="nested-tree-item">
+                      <li>size: u32</li>
+                      <li><span class="tree-caret">value: Mask</span>
+                        <ul class="nested-tree-item">
+                          <li>layer_index: u32</li>
+                        </ul>
+                      </li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li><span class="tree-caret">buffer_layouts: Array&lt;BufferLayout&gt;</span>
+        <ul class="nested-tree-item">
+          <li>count: u32</li>
+          <li>
+            <span class="tree-caret">values: Sized&lt;BufferLayout&gt;</span>
+            <ul class="nested-tree-item">
+              <li><span class="tree-caret">strokes: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+              <li><span class="tree-caret">stroke_positions: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+              <li><span class="tree-caret">stroke_point_attributes: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+              <li><span class="tree-caret">meshes: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+              <li><span class="tree-caret">mesh_triangle_indices: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+              <li><span class="tree-caret">mesh_vertex_positions: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+              <li><span class="tree-caret">mesh_vertex_attributes: Sized&lt;BufferLayout&gt;</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: BufferLayout</span>
+                    <ul class="nested-tree-item">
+                      <li>buffer_stride: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+    </ul>
+    </li>
+    <li><span class="tree-caret">texture_data: OpaqueBuffer&lt;u8&gt;</span>
+      <ul class="nested-tree-item">
+        <li>size: u32</li>
+        <li>data: u8*</li>
+      </ul>
+    </li>
+    <li>
+      <span class="tree-caret">frames: Sized&lt;Frame&gt;*</span>
+      <ul class="nested-tree-item">
+        <li>size: u32</li>
+        <li><span class="tree-caret">value: Frame</span>
+          <ul class="nested-tree-item">
+            <li>frame_number: u32</li>
+            <li><span class="tree-caret">layers: Array&lt;FrameLayer&gt;</span>
+              <ul class="nested-tree-item">
+                <li>count: u32</li>
+                <li><span class="tree-caret">values: Sized&lt;FrameLayer&gt;*</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li><span class="tree-caret">value: FrameLayer</span>
+                      <ul class="nested-tree-item">
+                        <li>layer_index: u32</li>
+                        <li>stroke_count: u32</li>
+                        <li>stroke_point_count: u32</li>
+                        <li>mesh_count: u32</li>
+                        <li>mesh_triangle_count: u32</li>
+                        <li>mesh_point_count: u32</li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li><span class="tree-caret">buffers: OpaqueBuffer&lt;u8&gt;</span>
+              <ul class="nested-tree-item">
+                <li><span class="tree-caret">strokes: OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li>data: u8*</li>
+                  </ul>
+                </li>
+                <li><span class="tree-caret">stroke_positions:OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li>data: u8*</li>
+                  </ul>
+                </li>
+                <li><span class="tree-caret">stroke_point_attributes: OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li>data: u8*</li>
+                  </ul>
+                </li>
+                <li><span class="tree-caret">meshes: OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li>data: u8*</li>
+                  </ul>
+                </li>
+                <li><span class="tree-caret">mesh_triangle_indices: OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li>data: u8*</li>
+                  </ul>
+                </li>
+                <li><span class="tree-caret">mesh_vertex_positions:OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32 </li>
+                    <li>data: u8*</li>
+                  </ul>
+                </li>
+                <li><span class="tree-caret">mesh_vertex_attributes: OpaqueBuffer&lt;u8&gt;</span>
+                  <ul class="nested-tree-item">
+                    <li>size: u32</li>
+                    <li>data: u8* </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    </ul>
+    </li>
+    </ul>
+  </section>
+  <section>
+    <h3>Types</h3>
+
+    <h4>Integers</h4>
+    Integers <em>MAY</em> either be 8, 16 or 32-bits in length and may be signed (`i8`, `i16`, `i32`) or unsigned (`u8`,
+    `u16`,
+    `u32`).
+
+    <h4>Floating Point Values</h4>
+    Floating point values <em>MAY</em> either be 32-bits or 16-bits in length (`f16` or `f32`). Precision will be
+    denoted
+    prior
+    to usage. Floating point values are encoded using the IEEE 754 specification.
+
+    <h4>Offsets</h4>
+    Offsets <em>MAY</em> either be 32-bits or 16-bits in length and are always encoded as an <em>unsigned integer</em>.
+    The lack
+    of
+    signed values means that Greasy File Format only permits forward reference of values. Precision of offsets will be
+    denoted prior to usage.
+
+    Offset values always represent the number of <em>bytes</em> distance between a given and target position.
+
+    <h4>Indices</h4>
+    Offsets are <em>MAY</em> either be 8, 16, or 32-bits in length and are always encoded as <em>unsigned integers</em>.
+    Precision will
+    be denoted prior to usage. Indices represent the element the zeroth-indexed position in an <em>array</em>.
+
+    <h4>Vectors</h4>
+    Vectors are made up of between 2,3 or 4 floating point values. A vector may be made up of either `f32` or `f16`
+    values. Vector size and precision will be denoted prior to use.
+
+    <h4>Strings</h4>
+
+    All <em>varying</em> strings are UTF-8 encoded and are preceeded by a 32-bit unsigned integer denoting the length of
+    the
+    string in bytes.
+
+    All <em>constant_ strings are UTF-8 encoded and are _NOT</em> length delimited.
+  </section>
+  <script>
+    // document.onload += () => {
+    var toggler = document.getElementsByClassName("tree-caret");
+    var i;
+
+    for (i = 0; i < toggler.length; i++) {
+      toggler[i].addEventListener("click", function () {
+        this.parentElement.querySelector(".nested-tree-item").classList.toggle("active-tree-item");
+        this.classList.toggle("tree-caret-down");
+      });
+    }
+    // }
+
+  </script>
+</body>
+
+</html>
+<html>

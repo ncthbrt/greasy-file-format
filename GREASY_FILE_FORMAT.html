@@ -572,43 +572,74 @@
   </section>
   <section>
     <h3>Types</h3>
+    <section>
+      <h4>Integers</h4>
+      Integers <em>MAY</em> either be 8, 16 or 32-bits in length and may be signed (<code>i8</code>, <code>i16</code>,
+      <code>i16</code>) or unsigned (<code>u8</code>, <code>u16</code>, <code>u16</code>).
+    </section>
+    <section>
+      <h4>Floating Point Values</h4>
+      <p>Floating point values <em>MAY</em> either be 32-bits or 16-bits in length (<code>f16</code> or
+        <code>f32</code>).
+        Precision will be denoted prior to usage.
+      </p>
+      <p>Floating point values are encoded using the IEEE 754 specification.</p>
+    </section>
 
-    <h4>Integers</h4>
-    Integers <em>MAY</em> either be 8, 16 or 32-bits in length and may be signed (`i8`, `i16`, `i32`) or unsigned (`u8`,
-    `u16`,
-    `u32`).
-
-    <h4>Floating Point Values</h4>
-    Floating point values <em>MAY</em> either be 32-bits or 16-bits in length (`f16` or `f32`). Precision will be
-    denoted
-    prior
-    to usage. Floating point values are encoded using the IEEE 754 specification.
-
-    <h4>Offsets</h4>
-    Offsets <em>MAY</em> either be 32-bits or 16-bits in length and are always encoded as an <em>unsigned integer</em>.
-    The lack
-    of
-    signed values means that Greasy File Format only permits forward reference of values. Precision of offsets will be
-    denoted prior to usage.
-
-    Offset values always represent the number of <em>bytes</em> distance between a given and target position.
-
-    <h4>Indices</h4>
-    Offsets are <em>MAY</em> either be 8, 16, or 32-bits in length and are always encoded as <em>unsigned integers</em>.
-    Precision will
-    be denoted prior to usage. Indices represent the element the zeroth-indexed position in an <em>array</em>.
-
-    <h4>Vectors</h4>
-    Vectors are made up of between 2,3 or 4 floating point values. A vector may be made up of either `f32` or `f16`
-    values. Vector size and precision will be denoted prior to use.
-
-    <h4>Strings</h4>
-
-    All <em>varying</em> strings are UTF-8 encoded and are preceeded by a 32-bit unsigned integer denoting the length of
-    the
-    string in bytes.
-
-    All <em>constant_ strings are UTF-8 encoded and are _NOT</em> length delimited.
+    <section>
+      <h4>Vectors</h4>
+      <p>Vectors are made up of between 2,3 or 4 floating point values (<code>Vec2</code>, <code>Vec3</code>,
+        <code>Vec4</code>). A vector may be made up of either <code>f16</code> or <code>f32</code>
+        values. Vector size and precision will be denoted prior to use.
+      </p>
+      <p>Color may also be encoded as <code>Vec3</code> or <code>Vec4</code> values. These contain red, green, blue and
+        alpha channels (if <code>Vec4</code>) in that order.</p>
+    </section>
+    <section>
+      <h4>Strings</h4>
+      <p>All <em>varying</em> strings (<code>string</code>) are UTF-8 encoded and are preceeded by a 32-bit unsigned
+        integer denoting the length of the string in bytes.</p>
+      <p>All <code>constant_strings</code> are UTF-8 encoded and are <em>NOT</em> length delimited.
+      </p>
+    </section>
+    <section>
+      <h4>Byte Color</h4>
+      <p>
+        <code>byte_color</code> is encoded as a single u32 value consisting of red, green, blue, and alpha channels (in
+        that order) packed into a 8-bits each.
+      </p>
+    </section>
+    <section>
+      <h4>Arrays</h4>
+      <p>
+        An <code>Array</code> is encoded as a contiguous block of memory preceeded by
+        a <code>u32</code> count of the number of items in the array.
+      </p>
+    </section>
+    <section>
+      <h4>Sized</h4>
+      <p>
+        A <code>Sized</code> value is encoded as a contiguous block of memory preceeded by
+        a <code>u32</code> integer denoting the size of the value in bytes.
+      </p>
+    </section>
+    <section>
+      <h4>Buffer</h4>
+      <p>
+        A <code>Buffer</code> is a contiguous block of memory containing a set of items of a single, fixed-sized
+        type. A <code>Buffer</code> is preceeded by a <code>u32</code> value denoting the total size of the buffer
+        in bytes.
+      </p>
+      <p>An <code>OpaqueBuffer</code> is the same, however the layout is not known in advance and an
+        <code>OpaqueBuffer</code> is intended to store a nested file within the Greasy File Format.
+      </p>
+    </section>
+    <section>
+      <h4>Padding, Reserved</h4>
+      <p>Fields marked as <code>_PADDING</code> or <code>_RESERVED</code> are intended to
+        ensure optimal or legal memory alignment.</p>
+      <p><code>_RESERVED</code> fields differ from padding in that they <em>SHOULD NOT</em> be used for custom data.</p>
+    </section>
   </section>
   <script>
     var toggler = document.getElementsByClassName("tree-caret");
@@ -620,7 +651,6 @@
         this.classList.toggle("tree-caret-down");
       });
     }
-
   </script>
 </body>
 

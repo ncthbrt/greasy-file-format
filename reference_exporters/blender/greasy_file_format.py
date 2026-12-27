@@ -1,7 +1,20 @@
 from abc import ABC, abstractmethod
+from csv import Error
 from itertools import repeat
 from math import ceil
-from typing import Any, Iterable, Self, Sequence, TypeVar, Callable
+from typing import (
+    Any,
+    Generic,
+    Iterable,
+    Iterator,
+    Literal,
+    Self,
+    Sequence,
+    TypeVar,
+    Callable,
+    Union,
+)
+from xmlrpc.client import Boolean
 import bpy
 import struct
 from bpy.types import (
@@ -21,255 +34,391 @@ from bpy.types import (
 from .blend_loader import load_grease_pencil_to_mesh_node_tree
 
 
-class VertexArena:
-    def __init__(self, format="<f") -> None:
-        self.format = format
-        self.vertices = bytes()
-
-    def add(self, x: Iterable[float], padding: int) -> tuple[int, int]:
-        current = len(self.vertices)
-        temp = []
-        for a in x:
-            temp.append(struct.pack(self.format, a))
-        for i in range(0, padding):
-            temp.append(struct.pack(self.format, 0))
-        self.vertices = self.vertices.join(temp)
-        next = len(self.vertices)
-        return current, next
-
-    def add_vec2(self, x: tuple[float, float]) -> tuple[int, int]:
-        return self.add(x, 2)
-
-    def add_vec3(self, x: tuple[float, float, float]) -> tuple[int, int]:
-        return self.add(x, 1)
-
-    def add_vec4(self, x: tuple[float, float, float, float]) -> tuple[int, int]:
-        return self.add(x, 0)
-
+class GreasyEncodable(ABC):
+    @abstractmethod
     def encode_data(self) -> bytes:
-        return self.vertices
+        """Encodes values to data."""
 
 
-class IndexArena:
-    def __init__(self, format="<I") -> None:
-        self.format = format
-        self.indices = bytes()
-
-    def add_index(self, x: int) -> tuple[int, int]:
-        current = len(self.indices)
-        temp = []
-        temp.append(struct.pack(self.format, x))
-        self.indices = self.indices.join(temp)
-        next = len(self.indices)
-        return current, next
-
-    def encode_data(self) -> bytes:
-        return self.indices
+class GreasySizable(GreasyEncodable, ABC):
+    def get_byte_size(self) -> int:
+        """Returns size of data in bytes"""
+        return len(self.encode_data())
 
 
-class TextureArena:
+TEncodable = TypeVar("TEncodable", GreasyEncodable, GreasyEncodable)
+TSizable = TypeVar("TSizable", GreasySizable, GreasySizable)
+
+
+class GreasyArray(GreasySizable, Generic[TEncodable]):
     def __init__(self) -> None:
-        self.textures = []
-        self.data = bytes()
+        super().__init__()
+        self.values: list[TEncodable] = []
 
     def encode_data(self) -> bytes:
-        return self.data
+        count = struct.pack("<I", len(self.values))
+        result = bytes().join([count])
+        for value in self.values:
+            result = result.join([value.encode_data()])
+        return result
+
+    def __iter__(self) -> Iterator[TEncodable]:
+        return self.values.__iter__()
+
+    def append(self, value: TEncodable):
+        self.values.append(value)
 
 
-INT32_TYPE_ID = 0
-UINT_TYPE_ID = 1
-FLOAT_TYPE_ID = 2
-VEC2_TYPE_ID = 3
-VEC3_TYPE_ID = 4
-FLOAT4_TYPE_ID = 5
-STRUCT_TYPE_ID = 6
+class GreasySized(GreasySizable, Generic[TSizable]):
+    def __init__(self, value: TSizable) -> None:
+        super().__init__()
+        self.value: TSizable = value
+
+    def get_value(self) -> TSizable:
+        return self.value
+
+    def encode_data(self) -> bytes:
+        size = struct.pack("<I", self.value.get_byte_size())
+        result = bytes().join([size, self.value.encode_data()])
+        return result
+
+    def get_byte_size(self) -> int:
+        # Size of value plus 4 bytes for encoding the size of the value
+        return self.value.get_byte_size() + 4
 
 
-class StructEncoder(ABC):
-    @abstractmethod
-    def encode_data(self, values: dict[str, Any], top_level: bool) -> bytes:
-        """Encodes struct values to data."""
+class GreasyBuffer(GreasySizable, Generic[TSizable]):
+    def __init__(self) -> None:
+        super().__init__()
+        self.cached_value: None | bytes = None
+        self.values: list[TSizable] = []
 
-    @abstractmethod
-    def get_stride(self, top_level: bool) -> int:
-        """Returns number of bytes until start of next data."""
+    def append(self, value: TSizable) -> None:
+        self.cached_value = None
+        self.values.append(value)
+
+    def encode_data(self) -> bytes:
+        buffer_value = bytes()
+        for value in self.values:
+            buffer_value = buffer_value.join([value.encode_data()])
+        size = struct.pack("<I", len(buffer_value))
+        self.cached_value = bytes().join([size, buffer_value])
+        return self.cached_value
+
+    def get_byte_size(self) -> int:
+        if self.cached_value != None:
+            return len(self.cached_value)
+        return len(self.encode_data())
 
 
-class StructField:
-    def __init__(
-        self, name: str, type_id: int, size: int, encoder: Callable[[Any], bytes]
-    ) -> None:
-        self.name = name
-        self.size = size
-        self.encoder = encoder
-        self.type_id = type_id
+class GreasyOpaqueBuffer(GreasySizable):
+    def __init__(self) -> None:
+        super().__init__()
+        self.values: bytes = bytes()
 
-    def encode_data(self, value: dict[str, Any]) -> bytes:
-        if self.name not in value:
-            return bytes(repeat(0, self.size))
+    def append_bytes(self, value: bytes) -> None:
+        self.values = self.values.join([value])
+
+    def append_encodable(self, value: GreasyEncodable) -> None:
+        self.values = self.values.join([value.encode_data()])
+
+    def encode_data(self) -> bytes:
+        size = len(self.values)
+        return bytes().join([struct.pack("<I", size), self.values])
+
+    def get_byte_size(self) -> int:
+        return len(self.values) + 4
+
+
+TFloatPrecision = TypeVar("TFloatPrecision", Literal[2], Literal[4])
+F16_FORMAT = "<e"
+F32_FORMAT = "<f"
+
+
+class GreasyVec2(GreasySizable, Generic[TFloatPrecision]):
+    def __init__(self, precision: TFloatPrecision, value: tuple[float, float]) -> None:
+        super().__init__()
+        self.precision = precision
+        self.value = value
+
+    def get_byte_size(self) -> int:
+        return self.precision * 2
+
+    def encode_data(self) -> bytes:
+        if self.precision == 2:
+            return bytes().join(
+                [
+                    struct.pack(F16_FORMAT, self.value[0]),
+                    struct.pack(F16_FORMAT, self.value[1]),
+                ]
+            )
+        elif self.precision == 4:
+            return bytes().join(
+                [
+                    struct.pack(F32_FORMAT, self.value[0]),
+                    struct.pack(F32_FORMAT, self.value[1]),
+                ]
+            )
         else:
-            v = value[self.name]
-            return self.encode_data(v)
-
-    @classmethod
-    def float_field(cls, name: str) -> Self:
-        return cls(name, FLOAT_TYPE_ID, 4, lambda x: struct.pack("<f", x))
-
-    @classmethod
-    def float2_field(cls, name: str) -> Self:
-        def encode(value: Any) -> bytes:
-            temp: list[bytes] = []
-            for a in value:
-                temp.append(struct.pack("<f", a))
-            return bytes().join(temp)
-
-        return cls(name, VEC2_TYPE_ID, 8, encode)
-
-    @classmethod
-    def float3_field(cls, name: str) -> Self:
-        def encode(value: Any) -> bytes:
-            temp: list[bytes] = []
-            for a in value:
-                temp.append(struct.pack("<f", a))
-            # Add float padding
-            temp.append(struct.pack("<f", 0))
-            return bytes().join(temp)
-
-        return cls(name, VEC3_TYPE_ID, 16, encode)
-
-    @classmethod
-    def float4_field(cls, name: str) -> Self:
-        def encode(value: Any) -> bytes:
-            return struct.pack("<f", value)
-
-        return cls(name, FLOAT4_TYPE_ID, 16, encode)
-
-    @classmethod
-    def int_field(cls, name: str) -> Self:
-        def encode(value: Any) -> bytes:
-            return struct.pack("<i", value)
-
-        return cls(name, INT32_TYPE_ID, 4, encode)
-
-    @classmethod
-    def struct_field(cls, name: str, struct_layout: StructEncoder) -> Self:
-        def encode(value: Any) -> bytes:
-            return struct_layout.encode_data(value, False)
-
-        return cls(name, STRUCT_TYPE_ID, struct_layout.get_stride(False), encode)
-
-    @classmethod
-    def uint_field(cls, name: str) -> Self:
-        def encode(value: Any) -> bytes:
-            temp: list[bytes] = []
-            for a in value:
-                temp.append(struct.pack("<I", a))
-            return bytes().join(temp)
-
-        return cls(name, UINT_TYPE_ID, 4, encode)
+            raise Error("UNSUPPORTED PRECISION")
 
 
-class StructLayout(StructEncoder):
-    def __init__(self) -> None:
-        self.fields: list[StructField] = []
-        self.size = 0
+class GreasyVec3(GreasySizable, Generic[TFloatPrecision]):
+    def __init__(
+        self, precision: TFloatPrecision, value: tuple[float, float, float]
+    ) -> None:
+        super().__init__()
+        self.precision = precision
+        self.value = value
 
-    def add_field(self, field: StructField):
-        self.fields.append(field)
-        self.size += field.size
-
-    def get_stride(self) -> int:
-        return ceil(self.size / 4.0) * 4
-
-    def encode_data(self, values: dict[str, Any]) -> bytes:
-        result = []
-        for f in self.fields:
-            result.append(f.encode_data(values))
-        delta = self.get_stride() - len(result)
-        result.append(bytes(delta))
-        return bytes().join(result)
-
-    @classmethod
-    def layout_layout(cls) -> Self:
-        layout = cls()
-        layout.add_field(StructField.uint_field("type_id"))
-        layout.add_field(StructField.uint_field("size"))
-        return layout
-
-    def encode_layout(self) -> bytes:
-        layout = StructLayout.layout_layout()
-        field_count = len(self.fields)
-        result: list[bytes] = []
-        result.append(struct.pack("<I", field_count))
-        for f in self.fields:
-            result.append(layout.encode_data({"type_id": f.type_id, "size": f.size}))
-        return bytes().join(result)
-
-
-class StructArena:
-    def __init__(self, arena_layout: StructLayout) -> None:
-        self.data = []
-        self.size = 0
-        self.layout = arena_layout
-
-    def add(self, data: dict[str, Any]) -> tuple[int, int]:
-        start = self.size
-        self.data.append(data)
-        self.size += self.layout.get_stride()
-        return start, self.size
-
-    def encode_layout(self) -> bytes:
-        return self.layout.encode_layout()
-
-    def __len__(self):
-        return self.size
+    def get_byte_size(self) -> int:
+        return self.precision * 3
 
     def encode_data(self) -> bytes:
-        buffers = []
-        for b in self.data:
-            self.layout.encode_data(b)
-        return bytes().join(buffers)
+        if self.precision == 2:
+            return bytes().join(
+                [
+                    struct.pack(F16_FORMAT, self.value[0]),
+                    struct.pack(F16_FORMAT, self.value[1]),
+                    struct.pack(F16_FORMAT, self.value[2]),
+                ]
+            )
+        elif self.precision == 4:
+            return bytes().join(
+                [
+                    struct.pack(F32_FORMAT, self.value[0]),
+                    struct.pack(F32_FORMAT, self.value[1]),
+                    struct.pack(F32_FORMAT, self.value[2]),
+                ]
+            )
+        else:
+            raise Error("UNSUPPORTED PRECISION")
 
 
-STROKE_LAYOUT = StructLayout()
-STROKE_POINT_LAYOUT = StructLayout()
-MESH_VERTEX_ATTRIBUTES_LAYOUT = StructLayout()
+class GreasyVec4(GreasySizable, Generic[TFloatPrecision]):
+    def __init__(
+        self, precision: TFloatPrecision, value: tuple[float, float, float, float]
+    ) -> None:
+        super().__init__()
+        self.precision = precision
+        self.value = value
 
-
-class GreasyArenas:
-    def __init__(self) -> None:
-        self.strokes = StructArena(STROKE_LAYOUT)
-        self.stroke_point_attributes = StructArena(STROKE_POINT_LAYOUT)
-        self.mesh_vertex_attributes = StructArena(MESH_VERTEX_ATTRIBUTES_LAYOUT)
-        self.vertices = VertexArena()
-        self.indices = IndexArena()
+    def get_byte_size(self) -> int:
+        return self.precision * 4
 
     def encode_data(self) -> bytes:
-        indices_data = self.indices.encode_data()
-        stroke_data = self.strokes.encode_data()
-        vertices_data = self.vertices.encode_data()
-        stroke_point_attributes_data = self.stroke_point_attributes.encode_data()
-        mesh_vertex_attributes_data = self.mesh_vertex_attributes.encode_data()
-        stroke_data_offset = 0
-        indices_offset = stroke_data_offset + len(stroke_data)
-        vertices_offset = indices_offset + len(indices_data)
-        stroke_point_attributes_data_offset = vertices_offset + len(vertices_data)
-        mesh_vertex_attributes_data_length = stroke_point_attributes_data_offset + len(
-            stroke_point_attributes_data
+        if self.precision == 2:
+            return bytes().join(
+                [
+                    struct.pack(F16_FORMAT, self.value[0]),
+                    struct.pack(F16_FORMAT, self.value[1]),
+                    struct.pack(F16_FORMAT, self.value[2]),
+                    struct.pack(F16_FORMAT, self.value[3]),
+                ]
+            )
+        elif self.precision == 4:
+            return bytes().join(
+                [
+                    struct.pack(F32_FORMAT, self.value[0]),
+                    struct.pack(F32_FORMAT, self.value[1]),
+                    struct.pack(F32_FORMAT, self.value[2]),
+                    struct.pack(F32_FORMAT, self.value[3]),
+                ]
+            )
+        else:
+            raise Error("UNSUPPORTED PRECISION")
+
+
+class GreasyU8(GreasySizable):
+    def __init__(self, value: int) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<B", self.value)
+
+    def get_byte_size(self) -> int:
+        return 1
+
+
+class GreasyU16(GreasySizable):
+    def __init__(self, value: int) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<H", self.value)
+
+    def get_byte_size(self) -> int:
+        return 2
+
+
+class GreasyU32(GreasySizable):
+    def __init__(self, value: int) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<I", self.value)
+
+    def get_byte_size(self) -> int:
+        return 4
+
+
+class GreasyI8(GreasySizable):
+    def __init__(self, value: int) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<b", self.value)
+
+    def get_byte_size(self) -> int:
+        return 1
+
+
+class GreasyI16(GreasySizable):
+    def __init__(self, value: int) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<h", self.value)
+
+    def get_byte_size(self) -> int:
+        return 2
+
+
+class GreasyI32(GreasySizable):
+    def __init__(self, value: int) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<i", self.value)
+
+    def get_byte_size(self) -> int:
+        return 4
+
+
+class GreasyU8Flags(GreasySizable):
+    def __init__(self) -> None:
+        super().__init__()
+        self.values = [
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+        ]
+
+    def __getitem__(self, idx: int) -> bool:
+        if idx > 7:
+            raise IndexError()
+        return self.values[idx]
+
+    def __setitem__(self, idx: int, value: bool):
+        if idx > 7:
+            raise IndexError()
+        self.values[idx] = value
+
+    def encode_data(self) -> bytes:
+        value = 0
+        for i, v in enumerate(self.values):
+            if not v:
+                continue
+            value |= 1 << i
+        return struct.pack("<B", value)
+
+    def get_byte_size(self) -> int:
+        return 1
+
+
+class GreasyStrokeAttributes(GreasySizable):
+    def __init__(self) -> None:
+        super().__init__()
+
+    def get_byte_size(self) -> int:
+        return 0
+
+    def encode_data(self) -> bytes:
+        return bytes()
+
+
+class GreasyStrokePointAttributes(GreasySizable):
+    def __init__(self) -> None:
+        super().__init__()
+
+    def get_byte_size(self) -> int:
+        return 0
+
+    def encode_data(self) -> bytes:
+        return bytes()
+
+
+class GreasyMeshAttributes(GreasySizable):
+    def __init__(self) -> None:
+        super().__init__()
+
+    def get_byte_size(self) -> int:
+        return 0
+
+    def encode_data(self) -> bytes:
+        return bytes()
+
+
+class GreasyMeshVertexAttributes(GreasySizable):
+    def __init__(self) -> None:
+        super().__init__()
+
+    def get_byte_size(self) -> int:
+        return 0
+
+    def encode_data(self) -> bytes:
+        return bytes()
+
+
+class GreasyBuffers(GreasySizable):
+    def __init__(self) -> None:
+        self.strokes: GreasyBuffer[GreasyStrokeAttributes] = GreasyBuffer()
+        self.stroke_positions: GreasyBuffer[GreasyVec4[Literal[4]]] = GreasyBuffer()
+        self.stroke_point_attributes: GreasyBuffer[GreasyStrokePointAttributes] = (
+            GreasyBuffer()
         )
+        self.meshes: GreasyBuffer[GreasyMeshAttributes] = GreasyBuffer()
+        self.mesh_triangle_indices: GreasyBuffer[GreasyU32] = GreasyBuffer()
+        self.mesh_vertex_positions: GreasyBuffer[GreasyVec4[Literal[4]]] = (
+            GreasyBuffer()
+        )
+        self.mesh_vertex_attributes: GreasyBuffer[GreasyMeshVertexAttributes] = (
+            GreasyBuffer()
+        )
+
+    def encode_data(self) -> bytes:
         return bytes().join(
             [
-                struct.pack("<I", stroke_data_offset),
-                struct.pack("<I", indices_offset),
-                struct.pack("<I", vertices_offset),
-                struct.pack("<I", stroke_point_attributes_data_offset),
-                struct.pack("<I", mesh_vertex_attributes_data_length),
-                stroke_data,
-                indices_data,
-                vertices_data,
-                stroke_point_attributes_data,
-                mesh_vertex_attributes_data,
+                self.strokes.encode_data(),
+                self.stroke_positions.encode_data(),
+                self.stroke_point_attributes.encode_data(),
+                self.meshes.encode_data(),
+                self.mesh_triangle_indices.encode_data(),
+                self.mesh_vertex_positions.encode_data(),
+                self.mesh_vertex_attributes.encode_data(),
             ]
+        )
+
+    def get_byte_size(self) -> int:
+        return (
+            self.strokes.get_byte_size()
+            + self.stroke_positions.get_byte_size()
+            + self.stroke_point_attributes.get_byte_size()
+            + self.meshes.get_byte_size()
+            + self.mesh_triangle_indices.get_byte_size()
+            + self.mesh_vertex_positions.get_byte_size()
+            + self.mesh_vertex_attributes.get_byte_size()
         )
 
 
@@ -315,16 +464,58 @@ def get_evaluated_geometry(
         return data, temp_obj
 
 
-class GreasyDrawing:
-    def __init__(self) -> None:
-        self.fills = []
-        self.meshes = []
+class GreasyFrameLayer(GreasySizable):
+    def __init__(
+        self,
+        layer_index: int,
+        stroke_count: int,
+        stroke_point_count: int,
+        mesh_count: int,
+        mesh_triangle_count: int,
+        mesh_point_count: int,
+    ) -> None:
+        self.layer_index = GreasyU32(layer_index)
+        self.stroke_count = GreasyU32(stroke_count)
+        self.stroke_point_count = GreasyU32(stroke_point_count)
+        self.mesh_count = GreasyU32(mesh_count)
+        self.mesh_triangle_count = GreasyU32(mesh_triangle_count)
+        self.mesh_point_count = GreasyU32(mesh_point_count)
+
+    def get_byte_size(self) -> int:
+        return (
+            self.layer_index.get_byte_size()
+            + self.stroke_count.get_byte_size()
+            + self.stroke_point_count.get_byte_size()
+            + self.mesh_count.get_byte_size()
+            + self.mesh_triangle_count.get_byte_size()
+            + self.mesh_point_count.get_byte_size()
+        )
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.layer_index.encode_data(),
+                self.stroke_count.encode_data(),
+                self.stroke_point_count.encode_data(),
+                self.mesh_count.encode_data(),
+                self.mesh_triangle_count.encode_data(),
+                self.mesh_point_count.encode_data(),
+            ]
+        )
 
 
-class GreasyFrame:
-    def __init__(self, index: int) -> None:
-        self.frame_index = index
-        self.objects = []
+class GreasyFrame(GreasySizable):
+    def __init__(self, frame_number: int) -> None:
+        self.frame_number = GreasyU32(frame_number)
+        self.layers: GreasyArray[GreasySized[GreasyFrameLayer]] = GreasyArray()
+        self.buffers = GreasyBuffers()
+
+    def get_byte_size(self) -> int:
+        return (
+            self.frame_number.get_byte_size()
+            + self.layers.get_byte_size()
+            + self.buffers.get_byte_size()
+        )
 
     def add_layer(
         self,
@@ -333,7 +524,7 @@ class GreasyFrame:
         layer: GreasePencilLayer,
         frame: GreasePencilFrame,
         context: Context,
-    ):
+    ) -> None:
         assert obj is not None
         temp_obj = None
         try:
@@ -347,15 +538,30 @@ class GreasyFrame:
             if temp_obj != None:
                 bpy.data.objects.remove(temp_obj)
 
-    def merge(self, other: Self):
-        pass
-
     def encode_data(self) -> bytes:
-        return bytes()
+        return bytes().join(
+            [
+                self.frame_number.encode_data(),
+                self.layers.encode_data(),
+                self.buffers.encode_data(),
+            ]
+        )
 
 
-class GreasyGreasePencilLayerDefinition:
-    def __init__(self, name: str, layer: GreasePencilLayer) -> None:
+class GreasyLayerMask:
+    def __init__(self, layer_index: int, invert: bool) -> None:
+        self.layer_index = layer_index
+        self.invert = invert
+
+
+class GreasyLayerDefinition:
+    def __init__(
+        self,
+        name: str,
+        layer: GreasePencilLayer,
+        object_index: int,
+        greasy_layers: list[Self],
+    ) -> None:
         self.name = name
         self.blend_mode = layer.blend_mode
         self.opacity = layer.opacity
@@ -364,19 +570,28 @@ class GreasyGreasePencilLayerDefinition:
             layer.translation.y,
             layer.translation.z,
         ]
-        self.rotation = [layer.rotation.x, layer.rotation.y, layer.rotation.z]
+        self.object_index = object_index
+        self.rotation_euler = [layer.rotation.x, layer.rotation.y, layer.rotation.z]
         self.scale = [layer.scale.x, layer.scale.y, layer.scale.z]
         self.tint_color = [layer.tint_color.r, layer.tint_color.g, layer.tint_color.b]
         self.tint_factor = layer.tint_factor
         self.radius_offset = layer.radius_offset
         self.use_lights = layer.use_lights
         self.use_masks = layer.use_masks
-        self.mask_layers = []
+        self.masks = []
         if self.use_masks:
             for mask_layer in layer.mask_layers:
                 if mask_layer.hide:
                     continue
-                self.mask_layers.append([mask_layer.name, mask_layer.invert])
+
+                def find_layer_mask(item: GreasyLayerDefinition) -> bool:
+                    return (
+                        item.name == mask_layer.name
+                        and item.object_index == self.object_index
+                    )
+
+                index = find_index(greasy_layers, find_layer_mask)
+                self.masks.append(GreasyLayerMask(index, mask_layer.invert))
 
 
 class GreasyStrokeMaterialDefinition:
@@ -433,71 +648,44 @@ class GreasyObjectDefinition:
     def __init__(
         self,
         name: str,
-        materials: IDMaterials,
         layers: GreasePencilv3Layers,
         context: Context,
         obj: Object,
-        greasy_mesh_materials: list[GreasyMeshMaterialDefinition],
-        greasy_stroke_materials: list[GreasyStrokeMaterialDefinition],
+        greasy_objects: list[Self],
+        greasy_layers: list[GreasyLayerDefinition],
         greasy_frames: dict[int, GreasyFrame],
-        greasy_areans: GreasyArenas,
     ) -> None:
+        self.object_index = len(greasy_objects)
         self.name = name
-        self.layers = []
-        self.stroke_materials = []
-        self.mesh_materials = []
-        for material in materials:
-            if material is not None:
-                name = material.name
-
-                def matches_mesh_material(x: GreasyMeshMaterialDefinition) -> bool:
-                    return x.name == name
-
-                def matches_stroke_material(x: GreasyStrokeMaterialDefinition) -> bool:
-                    return x.name == name
-
-                self.stroke_materials.append(material.name)
-                self.stroke_materials.append(
-                    find_index(
-                        greasy_stroke_materials,
-                        matches_stroke_material,
-                    )
+        self.layer_map = {}
+        for i, layer in enumerate(layers):
+            greasy_layers.append(
+                GreasyLayerDefinition(
+                    layer.name, layer, self.object_index, greasy_layers
                 )
-                self.mesh_materials.append(
-                    find_index(
-                        greasy_mesh_materials,
-                        matches_mesh_material,
-                    )
-                )
-            else:
-                self.mesh_materials.append(-1)
-                self.stroke_materials.append(-1)
-        for layer in layers:
-            self.layers.append(GreasyGreasePencilLayerDefinition(layer.name, layer))
-
-        for frame in self.build_frames(obj, layers, context).values():
-            if frame.frame_index not in greasy_frames:
-                greasy_frames[frame.frame_index] = frame
-            else:
-                greasy_frames[frame.frame_index].merge(frame)
+            )
+        self.build_frames(obj, layers, context, greasy_layers, greasy_frames)
 
     def build_frames(
-        self, obj: Object, layers: GreasePencilv3Layers, context: Context
-    ) -> dict[int, GreasyFrame]:
-        result: dict[int, GreasyFrame] = {}
+        self,
+        obj: Object,
+        layers: GreasePencilv3Layers,
+        context: Context,
+        greasy_layers: list[GreasyLayerDefinition],
+        greasy_frames: dict[int, GreasyFrame],
+    ):
         for layer_index, layer in enumerate(layers):
             frames = layer.frames
             if frames == None:
                 continue
             for frame in layer.frames:
                 current_greasy_frame = None
-                if frame.frame_number not in result:
+                if frame.frame_number not in greasy_frames:
                     current_greasy_frame = GreasyFrame(frame.frame_number)
-                    result[frame.frame_number] = current_greasy_frame
+                    greasy_frames[frame.frame_number] = current_greasy_frame
                 else:
-                    current_greasy_frame = result[frame.frame_number]
+                    current_greasy_frame = greasy_frames[frame.frame_number]
                 current_greasy_frame.add_layer(obj, layer_index, layer, frame, context)
-        return result
 
     def encode_data(self) -> bytes:
         return bytes()
@@ -513,9 +701,12 @@ class GreasyFile:
         self.stroke_materials: list[GreasyStrokeMaterialDefinition] = []
         self.mesh_materials: list[GreasyMeshMaterialDefinition] = []
         self.objects: list[GreasyObjectDefinition] = []
+        self.layers: list[GreasyLayerDefinition] = []
+        self.frame_time = 1.0 / (
+            context.scene.render.fps / context.scene.render.fps_base
+        )
         frames = {}
-        self.textures = TextureArena()
-        self.arenas = GreasyArenas()
+        self.textures = GreasyOpaqueBuffer()
         for obj in collection.all_objects:
             assert obj is not None
             if obj.type != "GREASEPENCIL":
@@ -545,27 +736,29 @@ class GreasyFile:
                     self.stroke_materials.append(stroke_material)
             greasy_object = GreasyObjectDefinition(
                 obj.name,
-                grease_pencil_data.materials,
                 grease_pencil_data.layers,
                 context,
                 obj,
-                self.mesh_materials,
-                self.stroke_materials,
+                self.objects,
+                self.layers,
                 frames,
-                self.arenas,
             )
 
             self.objects.append(greasy_object)
 
         def get_frame_key(item: GreasyFrame):
-            return item.frame_index
+            return item.frame_number
 
         self.frames = sorted(frames, key=get_frame_key)
 
     def encode_data(self) -> bytes:
         # Magic string and version header
         major_version: bytes = struct.pack("<H", 0)
-        buffer = bytes().join(["GREASY".encode("UTF-8"), major_version])
+        self.frame_time: bytes = struct.pack("<f", self.frame_time)
+        buffer = bytes().join([b"GREASY", major_version])
+        # TODO: Append frame_time
+
+        # bpy.context.
         # Front Matter
         temp_buffer = []
 
@@ -587,15 +780,13 @@ class GreasyFile:
             temp_buffer.append(o.encode_data())
         buffer = buffer.join(temp_buffer)
 
-        # TODO: Textures encoding
-        # buffer = buffer.join(temp_buffer)
+        # Textures
+        buffer = buffer.join([self.textures.encode_data()])
 
         # Frames
+        temp_buffer = []
         for o in self.frames:
             temp_buffer.append(o.encode_data())
         buffer = buffer.join(temp_buffer)
-
-        # Arenas
-        buffer = buffer.join([self.arenas.encode_data()])
 
         return buffer

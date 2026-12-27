@@ -374,32 +374,41 @@
           <li><span class="tree-caret">values: Sized&lt;LayerDefinition&gt;*</span>
             <ul class="nested-tree-item">
               <li>size: u32</li>
-              <li>value: LayerDefinition</li>
-              <li>name: string</li>
-              <li>object_index: u32</li>
-              <li>blend_mode: Enum&lt;BLEND_MODE, u4&gt;</li>
-              <li><span class="tree-caret">flags: u4</span>
+              <li><span class="tree-caret">value: LayerDefinition</span>
                 <ul class="nested-tree-item">
-                  <li>use_lights: bool</li>
-                  <li>_RESERVED: u3</li>
-                </ul>
-              </li>
-              <li>opacity: f32</li>
-              <li>translation: Vec3&lt;f32&gt;</li>
-              <li>rotation_euler: Vec3&lt;f32&gt;</li>
-              <li>scale: Vec3&lt;f32&gt;</li>
-              <li>tint_color: Vec4&lt;f32&gt;</li>
-              <li>tint_factor: f32</li>
-              <li>radius_offset: f32</li>
-              <li><span class="tree-caret">masks: Array&lt;Mask&gt;</span>
-                <ul class="nested-tree-item">
-                  <li>count: u32</li>
-                  <li><span class="tree-caret">values: Sized&lt;Mask&gt;*</span>
+                  <li>name: string</li>
+                  <li>object_index: u32</li>
+                  <li>blend_mode: Enum&lt;BLEND_MODE, u4&gt;</li>
+                  <li><span class="tree-caret">flags: u4</span>
                     <ul class="nested-tree-item">
-                      <li>size: u32</li>
-                      <li><span class="tree-caret">value: Mask</span>
+                      <li>use_lights: bool</li>
+                      <li>_RESERVED: u3</li>
+                    </ul>
+                  </li>
+                  <li>opacity: f32</li>
+                  <li>translation: Vec3&lt;f32&gt;</li>
+                  <li>rotation_euler: Vec3&lt;f32&gt;</li>
+                  <li>scale: Vec3&lt;f32&gt;</li>
+                  <li>tint_color: Vec4&lt;f32&gt;</li>
+                  <li>tint_factor: f32</li>
+                  <li>radius_offset: f32</li>
+                  <li><span class="tree-caret">masks: Array&lt;Mask&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>count: u32</li>
+                      <li><span class="tree-caret">values: Sized&lt;Mask&gt;*</span>
                         <ul class="nested-tree-item">
-                          <li>layer_index: u32</li>
+                          <li>size: u32</li>
+                          <li><span class="tree-caret">value: Mask</span>
+                            <ul class="nested-tree-item">
+                              <li>layer_index: u32</li>
+                              <li><span class="tree-caret">flags: u32</span>
+                                <ul class="nested-tree-item">
+                                  <li>invert: bool</li>
+                                  <li>_RESERVED: u31</li>
+                                </ul>
+                              </li>
+                            </ul>
+                          </li>
                         </ul>
                       </li>
                     </ul>
@@ -494,10 +503,10 @@
                         </li>
                       </ul>
                     </li>
-                    <li><span class="tree-caret">stroke_positions: Buffer&lt;Vec3&lt;f32&gt;&gt;</span>
+                    <li><span class="tree-caret">stroke_positions: Buffer&lt;Vec4&lt;f32&gt;&gt;</span>
                       <ul class="nested-tree-item">
                         <li>size: u32</li>
-                        <li>data: Vec3&lt;f32&gt;*</li>
+                        <li>data: Vec4&lt;f32&gt;*</li>
                       </ul>
                     </li>
                     <li><span class="tree-caret">stroke_point_attributes: Buffer&lt;StrokePointAttributes&gt;</span>
@@ -512,8 +521,6 @@
                             <li>length: f32</li>
                             <li>source_point_index: u32</li>
                             <li>vertex_color: byte_color</li>
-                            <li>_PADDING: u32</li>
-                            <li>_PADDING: u32</li>
                             <li>_PADDING: u32</li>
                           </ul>
                         </li>
@@ -536,19 +543,19 @@
                         </li>
                       </ul>
                     </li>
-                    <li><span class="tree-caret">mesh_triangle_indices: OpaqueBuffer&lt;u8&gt;</span>
+                    <li><span class="tree-caret">mesh_triangle_indices: Buffer&lt;u32&gt;</span>
                       <ul class="nested-tree-item">
                         <li>size: u32</li>
                         <li>data: u32*</li>
                       </ul>
                     </li>
-                    <li><span class="tree-caret">mesh_vertex_positions:OpaqueBuffer&lt;u8&gt;</span>
+                    <li><span class="tree-caret">mesh_vertex_positions:Buffer&lt;Vec4&lt;f32&gt;&gt;</span>
                       <ul class="nested-tree-item">
                         <li>size: u32 </li>
-                        <li>data: u8*</li>
+                        <li>data: Vec4&lt;f32&gt;*</li>
                       </ul>
                     </li>
-                    <li><span class="tree-caret">mesh_vertex_attributes: OpaqueBuffer&lt;u8&gt;</span>
+                    <li><span class="tree-caret">mesh_vertex_attributes: Buffer&lt;MeshVertexAttributes&gt;</span>
                       <ul class="nested-tree-item">
                         <li>size: u32</li>
                         <li><span class="tree-caret">data: MeshVertexAttributes*</span>
@@ -571,7 +578,7 @@
     </ul>
   </section>
   <section>
-    <h3>Types</h3>
+    <h3>Base Types</h3>
     <section>
       <h4>Integers</h4>
       Integers <em>MAY</em> either be 8, 16 or 32-bits in length and may be signed (<code>i8</code>, <code>i16</code>,
@@ -585,7 +592,6 @@
       </p>
       <p>Floating point values are encoded using the IEEE 754 specification.</p>
     </section>
-
     <section>
       <h4>Vectors</h4>
       <p>Vectors are made up of between 2,3 or 4 floating point values (<code>Vec2</code>, <code>Vec3</code>,

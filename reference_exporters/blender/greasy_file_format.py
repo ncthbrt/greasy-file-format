@@ -253,6 +253,30 @@ class GreasyU16(GreasySizable):
         return 2
 
 
+class GreasyF32(GreasySizable):
+    def __init__(self, value: float) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<f", self.value)
+
+    def get_byte_size(self) -> int:
+        return 4
+
+
+class GreasyF16(GreasySizable):
+    def __init__(self, value: float) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<3", self.value)
+
+    def get_byte_size(self) -> int:
+        return 2
+
+
 class GreasyU32(GreasySizable):
     def __init__(self, value: int) -> None:
         super().__init__()
@@ -335,6 +359,16 @@ class GreasyU8Flags(GreasySizable):
 
     def get_byte_size(self) -> int:
         return 1
+
+
+class GreasyString(GreasySizable):
+    def __init__(self, value: str) -> None:
+        super().__init__()
+        self.value = value
+
+    def encode_data(self) -> bytes:
+        data = self.value.encode("utf-8")
+        return bytes().join([GreasyU32(len(data)).encode_data(), data])
 
 
 class GreasyStrokeAttributes(GreasySizable):
@@ -533,6 +567,7 @@ class GreasyFrame(GreasySizable):
             )
             print("GOT GEO")
             # drawing = frame.drawing
+            # TODO: Add layer data to buffers
             return
         finally:
             if temp_obj != None:
@@ -548,13 +583,20 @@ class GreasyFrame(GreasySizable):
         )
 
 
-class GreasyLayerMask:
+class GreasyLayerMask(GreasySizable):
     def __init__(self, layer_index: int, invert: bool) -> None:
-        self.layer_index = layer_index
-        self.invert = invert
+        self.layer_index = GreasyU32(layer_index)
+        self.flags = GreasyU8Flags()
+        self.flags[0] = invert
+
+    def get_byte_size(self) -> int:
+        return 4 + 4
+
+    def encode_data(self) -> bytes:
+        return bytes().join([self.layer_index.encode_data(), self.flags.encode_data()])
 
 
-class GreasyLayerDefinition:
+class GreasyLayerDefinition(GreasySizable):
     def __init__(
         self,
         name: str,
@@ -562,24 +604,31 @@ class GreasyLayerDefinition:
         object_index: int,
         greasy_layers: list[Self],
     ) -> None:
-        self.name = name
-        self.blend_mode = layer.blend_mode
-        self.opacity = layer.opacity
-        self.translation = [
-            layer.translation.x,
-            layer.translation.y,
-            layer.translation.z,
-        ]
-        self.object_index = object_index
-        self.rotation_euler = [layer.rotation.x, layer.rotation.y, layer.rotation.z]
-        self.scale = [layer.scale.x, layer.scale.y, layer.scale.z]
-        self.tint_color = [layer.tint_color.r, layer.tint_color.g, layer.tint_color.b]
-        self.tint_factor = layer.tint_factor
-        self.radius_offset = layer.radius_offset
-        self.use_lights = layer.use_lights
-        self.use_masks = layer.use_masks
-        self.masks = []
-        if self.use_masks:
+        self.name = GreasyString(name)
+        # layer.blend_mode
+        # TODO: Map blend mode
+        self.blend_mode = GreasyU8(0)
+        self.opacity = GreasyF32(layer.opacity)
+        self.translation = GreasyVec3(
+            4,
+            (
+                layer.translation.x,
+                layer.translation.y,
+                layer.translation.z,
+            ),
+        )
+        self.object_index = GreasyU32(object_index)
+        self.rotation_euler = GreasyVec3(
+            4, (layer.rotation.x, layer.rotation.y, layer.rotation.z)
+        )
+        self.scale = GreasyVec3(4, (layer.scale.x, layer.scale.y, layer.scale.z))
+        self.tint_color = GreasyVec4(4, (layer.tint_color.r, layer.tint_color.g, layer.tint_color.b, 1))
+        self.tint_factor = GreasyF32(layer.tint_factor)
+        self.radius_offset = GreasyF32(layer.radius_offset)
+        self.flags = GreasyU8Flags()
+        self.flags[0] = layer.use_lights
+        self.masks: GreasyArray[GreasySized[GreasyLayerMask]] = GreasyArray()
+        if layer.use_masks:
             for mask_layer in layer.mask_layers:
                 if mask_layer.hide:
                     continue
@@ -590,31 +639,66 @@ class GreasyLayerDefinition:
                         and item.object_index == self.object_index
                     )
 
-                index = find_index(greasy_layers, find_layer_mask)
-                self.masks.append(GreasyLayerMask(index, mask_layer.invert))
+                index = find_index(greasy_layers, find_layer_mask)\                
+                self.masks.append(GreasySized(GreasyLayerMask(index, mask_layer.invert)))
 
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.name.encode_data(),
+                self.object_index.encode_data(),
+                self.blend_mode.encode_data(),
+                self.flags.encode_data(),
+                self.opacity.encode_data(),
+                self.translation.encode_data(),
+                self.rotation_euler.encode_data(),
+                self.scale.encode_data(),
+                self.tint_color.encode_data(),
+                self.tint_factor.encode_data(),
+                self.radius_offset.encode_data(),
+                self.masks.encode_data()
+            ]
+        )
 
-class GreasyStrokeMaterialDefinition:
+    def get_byte_size(self) -> int:        
+        return (
+            self.name.get_byte_size() +
+            self.object_index.get_byte_size() +
+            self.blend_mode.get_byte_size() +
+            self.flags.get_byte_size() +
+            self.opacity.get_byte_size() +
+            self.translation.get_byte_size() +
+            self.rotation_euler.get_byte_size() +
+            self.scale.get_byte_size() +
+            self.tint_color.get_byte_size() +
+            self.tint_factor.get_byte_size() +
+            self.radius_offset.get_byte_size() +
+            self.masks.get_byte_size() 
+        )
+
+class GreasyStrokeMaterialDefinition(GreasySized):
     def __init__(self, material: Material) -> None:
-        self.name = material.name
+        self.name = GreasyString(material.name)
         assert material.grease_pencil is not None
         grease_pencil_material = material.grease_pencil
-        self.alignment_mode = 0
+        self.alignment = GreasyU8(0)
         if grease_pencil_material.alignment_mode == "OBJECT":
-            self.alignment_mode = 1
+            self.alignment = GreasyU8(1)
         elif grease_pencil_material.alignment_mode == "FIXED":
-            self.alignment_mode = 2
-        self.alignment_rotation = grease_pencil_material.alignment_rotation
-        grease_pencil_material.color
-        self.fill_style = 0
+            self.alignment = GreasyU8(2)
+        self.rotation = grease_pencil_material.alignment_rotation
+        self.base_color = GreasyVec4(4, (grease_pencil_material.color[0],grease_pencil_material.color[1], grease_pencil_material.color[2], grease_pencil_material.color[3]))
+        self.fill_style = GreasyU8(0)
         if grease_pencil_material.fill_style == "GRADIENT":
-            self.fill_style = 1
+            self.fill_style = GreasyU8(1)
         elif grease_pencil_material.fill_style == "TEXTURE":
-            self.fill_style = 2
+            self.fill_style = GreasyU8(2)
             self.fill_texture = grease_pencil_material.fill_image
 
     def encode_data(self) -> bytes:
-        return bytes()
+        return bytes().join([
+
+        ])
 
 
 class GreasyMeshMaterialDefinition:

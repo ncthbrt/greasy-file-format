@@ -275,7 +275,6 @@
                         <li>COUNTER_CLOCKWISE = 8</li>
                       </ul>
                     </li>
-                    <li>base_color: Vec4&lt;f32&gt;</li>
                     <li><span class="tree-caret">stops: Array&lt;Sized&lt;GradientStop&gt;&gt;</span>
                       <ul class="nested-tree-item">
                         <li>count: u32</li>
@@ -285,6 +284,7 @@
                             <li><span class="tree-caret">value: GradientStop</span>
                               <ul class="nested-tree-item">
                                 <li>color: Vec4&lt;f32&gt;</li>
+                                <li>alpha: f32</li>
                                 <li>position: f32</li>
                               </ul>
                             </li>
@@ -374,6 +374,7 @@
               <li>size: u32</li>
               <li><span class="tree-caret">value: StrokeMaterial</span>
                 <ul class="nested-tree-item">
+                  <li>name: string</li>
                   <li>
                     <span class="tree-caret">line_type: Enum&lt;LineType, u8&gt;</span>
                     <ul class="nested-tree-item">
@@ -422,6 +423,7 @@
                   <li>randomize_color_saturation: f32</li>
                   <li>randomize_color_value: f32</li>
                   <li>noise_scale: f32</li>
+                  <li>texture_index: u32</li>
                 </ul>
               </li>
             </ul>
@@ -437,6 +439,12 @@
               <li><span class="tree-caret">value: ObjectDefinition</span>
                 <ul class="nested-tree-item">
                   <li>name: string</li>
+                  <li><span class="tree-caret">flags: u8</span>
+                    <ul class="nested-tree-item">
+                      <li>enable_lights: bool</li>
+                      <li>_RESERVED: bool[7]</li>
+                    </ul>
+                  </li>
                   <li>
                     <span class="tree-caret">stroke_depth_order: Enum&lt;StrokeDepthOrder, u8&gt;</span>
                     <ul class="nested-tree-item">
@@ -516,13 +524,13 @@
           <li>
             <span class="tree-caret">value: BufferStrides</span>
             <ul class="nested-tree-item">
-              <li>strokes: u32</li>
-              <li>stroke_positions: u32</li>
-              <li>stroke_point_attributes: u32</li>
-              <li>meshes: u32</li>
-              <li>mesh_triangle_indices: u32</li>
-              <li>mesh_vertex_positions: u32</li>
-              <li>mesh_vertex_attributes: u32</li>
+              <li>strokes: u32 = 20</li>
+              <li>stroke_positions: u32 = 16</li>
+              <li>stroke_point_attributes: u32 = 20</li>
+              <li>meshes: u32 = 28</li>
+              <li>mesh_triangle_indices: u32 = 4</li>
+              <li>mesh_vertex_positions: u32 = 16</li>
+              <li>mesh_vertex_attributes: u32 = 4</li>
             </ul>
           </li>
         </ul>
@@ -573,7 +581,7 @@
                         <li><span class="tree-caret">data: StrokeAttributes*</span>
                           <ul class="nested-tree-item">
                             <li>
-                              <span class="tree-caret">type: Enum&lt;CurveType, u32&gt;</span>
+                              <span class="tree-caret">type: Enum&lt;CurveType, u8&gt;</span>
                               <ul class="nested-tree-item">
                                 <li>POLY = 0</li>
                                 <li>BEZIER = 1</li>
@@ -581,10 +589,6 @@
                                 <li>NURBS = 3</li>
                               </ul>
                             </li>
-                            <li>material_index: u32</li>
-                            <li>softness: f16</li>
-                            <li>u_scale: f16</li>
-                            <li>aspect_ratio: f16</li>
                             <li>
                               <span class="tree-caret">flags: u8</span>
                               <ul class="nested-tree-item">
@@ -594,7 +598,10 @@
                                 <li>_RESERVED: bool[5]</li>
                               </ul>
                             </li>
-                            <li>_PADDING: u8</li>
+                            <li>softness: f16</li>
+                            <li>u_scale: f16</li>
+                            <li>aspect_ratio: f16</li>
+                            <li>material_index: u32</li>
                             <li>point_start_index: u32</li>
                             <li>point_count: u32</li>
                           </ul>
@@ -619,7 +626,6 @@
                             <li>length: f32</li>
                             <li>source_point_index: u32</li>
                             <li>vertex_color: byte_color</li>
-                            <li>_PADDING: u32</li>
                           </ul>
                         </li>
                       </ul>
@@ -636,7 +642,6 @@
                             <li>material_index: u32</li>
                             <li>start_index: u32</li>
                             <li>triangle_count: u32</li>
-                            <li>_PADDING: u32</li>
                           </ul>
                         </li>
                       </ul>

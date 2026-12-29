@@ -238,7 +238,7 @@
         <span class="tree-caret">frontmatter: Frontmatter</span>
         <ul class="nested-tree-item">
           <li>frame_time: f32</li>
-          <span class="tree-caret">gradients: Array&lt;Gradient&gt;</span>
+          <span class="tree-caret">gradients: Array&lt;Sized&lt;Gradient&gt;&gt;</span>
           <ul class="nested-tree-item">
             <li>count: u32</li>
             <li><span class="tree-caret">values: Sized&lt;Gradient&gt;*</span>
@@ -248,9 +248,8 @@
                 <li>type: u8</li>
                 <li>color_mode: u8</li>
                 <li>interpolation: u8</li>
-                <li>_RESERVED: u8</li>
                 <li>base_color: Vec4&lt;f32&gt;</li>
-                <li><span class="tree-caret">stops: Array&lt;GradientStop&gt;</span>
+                <li><span class="tree-caret">stops: Array&lt;Sized&lt;GradientStop&gt;&gt;</span>
                   <ul class="nested-tree-item">
                     <li>count: u32</li>
                     <li><span class="tree-caret">values: Sized&lt;GradientStop&gt;*</span>
@@ -270,7 +269,7 @@
             </li>
           </ul>
       </li>
-      <li><span class="tree-caret">textures: Array&lt;TextureDefinition&gt;</span>
+      <li><span class="tree-caret">textures: Array&lt;Sized&lt;TextureDefinition&gt;&gt;</span>
         <ul class="nested-tree-item">
           <li>count: u32</li>
           <li><span class="tree-caret">values: Sized&lt;TextureDefinition&gt;*</span>
@@ -279,7 +278,7 @@
               <li><span class="tree-caret"> value: TextureDefinition</span>
                 <ul class="nested-tree-item">
                   <li>name: string</li>
-                  <li>texture_format: Enum&lt;TEXTURE_FORMAT, u16&gt;</li>
+                  <li>texture_format: Enum&lt;TEXTURE_FORMAT, u32&gt;</li>
                   <li>texture_size: u32</li>
                 </ul>
               </li>
@@ -288,7 +287,7 @@
         </ul>
       </li>
       <li>
-        <span class="tree-caret">mesh_materials: Array&lt;MeshMaterial&gt;</span>
+        <span class="tree-caret">mesh_materials: Array&lt;Sized&lt;MeshMaterial&gt;&gt;</span>
         <ul class="nested-tree-item">
           <li>count: u32</li>
           <li><span class="tree-caret">values: Sized&lt;MeshMaterial&gt;*</span>
@@ -297,12 +296,12 @@
               <li><span class="tree-caret">value: MeshMaterial</span>
                 <ul class="nested-tree-item">
                   <li>name: string</li>
-                  <li>fill_style: Enum&lt;FILL_STYLE, u4&gt;</li>
-                  <li><span class="tree-caret">flags:u4</span>
+                  <li>fill_style: Enum&lt;FILL_STYLE, u8&gt;</li>
+                  <li><span class="tree-caret">flags:u8</span>
                     <ul class="nested-tree-item">
                       <li>holdout: bool</li>
                       <li>clip_image: bool</li>
-                      <li>_RESERVED: u2</li>
+                      <li>_RESERVED: bool[6]</li>
                     </ul>
                   </li>
                   <li>fill_index: u32</li>
@@ -317,7 +316,7 @@
           </li>
         </ul>
       </li>
-      <li><span class="tree-caret">stroke_materials: Array&lt;StrokeMaterial&gt;</span>
+      <li><span class="tree-caret">stroke_materials: Array&lt;Sized&lt;StrokeMaterial&gt;&gt;</span>
         <ul class="nested-tree-item">
           <li>count: u32</li>
           <li><span class="tree-caret">values: Sized&lt;StrokeMaterial&gt;*</span>
@@ -328,12 +327,12 @@
                   <li>line_type: Enum&lt;LINE_TYPE, u8&gt;</li>
                   <li>line_style: Enum&lt;STROKE_STYLE, u8&gt;</li>
                   <li>placement: Enum&lt;STROKE_PLACEMENT, u8&gt;</li>
-                  <li>alignment: Enum&lt;LINE_ALIGNMENT, u4&gt;</li>
-                  <li><span class="tree-caret">flags:u4</span>
+                  <li>alignment: Enum&lt;LINE_ALIGNMENT, u8&gt;</li>
+                  <li><span class="tree-caret">flags:u8</span>
                     <ul class="nested-tree-item">
                       <li>holdout: bool</li>
                       <li>self_overlap: bool</li>
-                      <li>_RESERVED: u2</li>
+                      <li>_RESERVED: bool[6]</li>
                     </ul>
                   </li>
                   <li>base_color: Vec4&lt;f32&gt;</li>
@@ -352,7 +351,7 @@
           </li>
         </ul>
       </li>
-      <li><span class="tree-caret">objects: Array&lt;ObjectDefinition&gt;</span>
+      <li><span class="tree-caret">objects: Array&lt;Sized&lt;ObjectDefinition&gt;&gt;</span>
         <ul class="nested-tree-item">
           <li>count: u32</li>
           <li><span class="tree-caret">values: Sized&lt;ObjectDefinition&gt;*</span>
@@ -368,7 +367,7 @@
           </li>
         </ul>
       </li>
-      <li><span class="tree-caret">layers: Array&lt;LayerDefinition&gt;</span>
+      <li><span class="tree-caret">layers: Array&lt;Sized&lt;LayerDefinition&gt;&gt;</span>
         <ul class="nested-tree-item">
           <li>count: u32</li>
           <li><span class="tree-caret">values: Sized&lt;LayerDefinition&gt;*</span>
@@ -378,11 +377,11 @@
                 <ul class="nested-tree-item">
                   <li>name: string</li>
                   <li>object_index: u32</li>
-                  <li>blend_mode: Enum&lt;BLEND_MODE, u4&gt;</li>
-                  <li><span class="tree-caret">flags: u4</span>
+                  <li>blend_mode: Enum&lt;BLEND_MODE, u8&gt;</li>
+                  <li><span class="tree-caret">flags: u8</span>
                     <ul class="nested-tree-item">
                       <li>use_lights: bool</li>
-                      <li>_RESERVED: u3</li>
+                      <li>_RESERVED: bool[7]</li>
                     </ul>
                   </li>
                   <li>opacity: f32</li>
@@ -392,7 +391,7 @@
                   <li>tint_color: Vec4&lt;f32&gt;</li>
                   <li>tint_factor: f32</li>
                   <li>radius_offset: f32</li>
-                  <li><span class="tree-caret">masks: Array&lt;Mask&gt;</span>
+                  <li><span class="tree-caret">masks: Array&lt;Sized&lt;Mask&gt;&gt;</span>
                     <ul class="nested-tree-item">
                       <li>count: u32</li>
                       <li><span class="tree-caret">values: Sized&lt;Mask&gt;*</span>
@@ -401,10 +400,10 @@
                           <li><span class="tree-caret">value: Mask</span>
                             <ul class="nested-tree-item">
                               <li>layer_index: u32</li>
-                              <li><span class="tree-caret">flags: u32</span>
+                              <li><span class="tree-caret">flags: u8</span>
                                 <ul class="nested-tree-item">
                                   <li>invert: bool</li>
-                                  <li>_RESERVED: u31</li>
+                                  <li>_RESERVED: bool[7]</li>
                                 </ul>
                               </li>
                             </ul>
@@ -419,11 +418,11 @@
           </li>
         </ul>
       </li>
-      <li><span class="tree-caret">buffer_strides: Array&lt;BufferLayout&gt;</span>
+      <li><span class="tree-caret">buffer_strides: Sized&lt;BufferStrides&gt</span>
         <ul class="nested-tree-item">
-          <li>count: u32</li>
+          <li>size: u32</li>
           <li>
-            <span class="tree-caret">values: Sized&lt;BufferLayout&gt;</span>
+            <span class="tree-caret">value: BufferStrides</span>
             <ul class="nested-tree-item">
               <li>strokes: u32</li>
               <li>stroke_positions: u32</li>
@@ -436,17 +435,15 @@
           </li>
         </ul>
       </li>
-      <li>_PADDING: Padding</li>
     </ul>
     </li>
     <li><span class="tree-caret">texture_data: OpaqueBuffer&lt;u8&gt;</span>
       <ul class="nested-tree-item">
         <li>size: u32</li>
         <li>data: u8*</li>
-        <li>_PADDING: Padding</li>
       </ul>
     </li>
-    <li><span class="tree-caret">frames: Array&lt;Frame&gt;</span>
+    <li><span class="tree-caret">frames: Array&lt;Sized&lt;Frame&gt;&gt;</span>
       <ul class="nested-tree-item">
         <li>count: u32</li>
         <li>
@@ -456,7 +453,7 @@
             <li><span class="tree-caret">value: Frame</span>
               <ul class="nested-tree-item">
                 <li>frame_number: u32</li>
-                <li><span class="tree-caret">layers: Array&lt;FrameLayer&gt;</span>
+                <li><span class="tree-caret">layers: Array&lt;Sized&lt;FrameLayer&gt;&gt;</span>
                   <ul class="nested-tree-item">
                     <li>count: u32</li>
                     <li><span class="tree-caret">values: Sized&lt;FrameLayer&gt;*</span>
@@ -489,14 +486,15 @@
                             <li>u_scale: f16</li>
                             <li>aspect_ratio: f16</li>
                             <li>
-                              <span class="tree-caret">flags: u16</span>
+                              <span class="tree-caret">flags: u8</span>
                               <ul class="nested-tree-item">
                                 <li>start_cap: bool</li>
                                 <li>end_cap: bool</li>
                                 <li>cyclic: bool</li>
-                                <li>_RESERVED: u5</li>
+                                <li>_RESERVED: bool[5]</li>
                               </ul>
                             </li>
+                            <li>_PADDING: u8</li>
                             <li>point_start_index: u32</li>
                             <li>point_count: u32</li>
                           </ul>

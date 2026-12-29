@@ -244,27 +244,57 @@
             <li><span class="tree-caret">values: Sized&lt;Gradient&gt;*</span>
               <ul class="nested-tree-item">
                 <li>size: u32</li>
-                <li>value: Gradient</li>
-                <li>type: u8</li>
-                <li>color_mode: u8</li>
-                <li>interpolation: u8</li>
-                <li>base_color: Vec4&lt;f32&gt;</li>
-                <li><span class="tree-caret">stops: Array&lt;Sized&lt;GradientStop&gt;&gt;</span>
+                <li><span class="tree-caret">value: Gradient</span>
                   <ul class="nested-tree-item">
-                    <li>count: u32</li>
-                    <li><span class="tree-caret">values: Sized&lt;GradientStop&gt;*</span>
+                    <li>
+                      <span class="tree-caret">type: Enum&lt;GradientType, u8&gt;</span>
                       <ul class="nested-tree-item">
-                        <li>size: u32</li>
-                        <li><span class="tree-caret">value: GradientStop</span>
+                        <li>LINEAR = 0</li>
+                        <li>RADIAL = 1</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <span class="tree-caret">color_mode: Enum&lt;ColorMode, u8&gt;</span>
+                      <ul class="nested-tree-item">
+                        <li>RGB = 0</li>
+                        <li>HSV = 1</li>
+                        <li>HSL = 2</li>
+                      </ul>
+                    </li>
+                    <li>
+                      <span class="tree-caret">interpolation: Enum&lt;GradientInterpolation, u8&gt;</span>
+                      <ul class="nested-tree-item">
+                        <li>EASE = 0</li>
+                        <li>CARDINAL = 1</li>
+                        <li>LINEAR = 2</li>
+                        <li>B_SPLINE = 3</li>
+                        <li>CONSTANT = 4</li>
+                        <li>NEAR = 5</li>
+                        <li>FAR = 6</li>
+                        <li>CLOCKWISE = 7</li>
+                        <li>COUNTER_CLOCKWISE = 8</li>
+                      </ul>
+                    </li>
+                    <li>base_color: Vec4&lt;f32&gt;</li>
+                    <li><span class="tree-caret">stops: Array&lt;Sized&lt;GradientStop&gt;&gt;</span>
+                      <ul class="nested-tree-item">
+                        <li>count: u32</li>
+                        <li><span class="tree-caret">values: Sized&lt;GradientStop&gt;*</span>
                           <ul class="nested-tree-item">
-                            <li>color: Vec4&lt;f32&gt;</li>
-                            <li>position: f32</li>
+                            <li>size: u32</li>
+                            <li><span class="tree-caret">value: GradientStop</span>
+                              <ul class="nested-tree-item">
+                                <li>color: Vec4&lt;f32&gt;</li>
+                                <li>position: f32</li>
+                              </ul>
+                            </li>
                           </ul>
                         </li>
                       </ul>
                     </li>
                   </ul>
                 </li>
+
               </ul>
             </li>
           </ul>
@@ -278,7 +308,20 @@
               <li><span class="tree-caret"> value: TextureDefinition</span>
                 <ul class="nested-tree-item">
                   <li>name: string</li>
-                  <li>texture_format: Enum&lt;TEXTURE_FORMAT, u32&gt;</li>
+                  <li>
+                    <span class="tree-caret">texture_format: Enum&lt;TextureFormat, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>JPEG = 0</li>
+                      <li>OPEN_EXR = 1</li>
+                      <li>PNG = 2</li>
+                      <li>WEBP = 3</li>
+                      <li>AVIF = 4</li>
+                      <li>BMP = 5</li>
+                      <li>TARGA = 6</li>
+                      <li>TARGA_RAW = 7</li>
+                      <li>TIFF = 8</li>
+                    </ul>
+                  </li>
                   <li>texture_size: u32</li>
                 </ul>
               </li>
@@ -296,7 +339,14 @@
               <li><span class="tree-caret">value: MeshMaterial</span>
                 <ul class="nested-tree-item">
                   <li>name: string</li>
-                  <li>fill_style: Enum&lt;FILL_STYLE, u8&gt;</li>
+                  <li>
+                    <span class="tree-caret">fill_style: Enum&lt;FillStyle, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>SOLID = 0</li>
+                      <li>GRADIENT = 1</li>
+                      <li>TEXTURE = 2</li>
+                    </ul>
+                  </li>
                   <li><span class="tree-caret">flags:u8</span>
                     <ul class="nested-tree-item">
                       <li>holdout: bool</li>
@@ -324,10 +374,37 @@
               <li>size: u32</li>
               <li><span class="tree-caret">value: StrokeMaterial</span>
                 <ul class="nested-tree-item">
-                  <li>line_type: Enum&lt;LINE_TYPE, u8&gt;</li>
-                  <li>line_style: Enum&lt;STROKE_STYLE, u8&gt;</li>
-                  <li>placement: Enum&lt;STROKE_PLACEMENT, u8&gt;</li>
-                  <li>alignment: Enum&lt;LINE_ALIGNMENT, u8&gt;</li>
+                  <li>
+                    <span class="tree-caret">line_type: Enum&lt;LineType, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>LINE = 0</li>
+                      <li>DOTS = 1</li>
+                      <li>SQUARES = 2</li>
+                    </ul>
+                  </li>
+                  <li>
+                    <span class="tree-caret">line_style: Enum&lt;LineStyle, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>SOLID = 0</li>
+                      <li>TEXTURE = 1</li>
+                    </ul>
+                  </li>
+                  <li>
+                    <span class="tree-caret">placement: Enum&lt;LinePlacement, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>COUNT = 0</li>
+                      <li>RADIUS = 1</li>
+                      <li>DENSITY = 2</li>
+                    </ul>
+                  </li>
+                  <li>
+                    <span class="tree-caret">alignment: Enum&lt;LineAlignment, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>PATH = 0</li>
+                      <li>OBJECT = 1</li>
+                      <li>FIXED = 2</li>
+                    </ul>
+                  </li>
                   <li><span class="tree-caret">flags:u8</span>
                     <ul class="nested-tree-item">
                       <li>holdout: bool</li>
@@ -336,14 +413,14 @@
                     </ul>
                   </li>
                   <li>base_color: Vec4&lt;f32&gt;</li>
-                  <li>spacing: f32</li>
+                  <li>placement_parameter: f32</li>
                   <li>rotation: f32</li>
                   <li>randomize_size: f32</li>
                   <li>randomize_strength: f32</li>
                   <li>randomize_rotation: f32</li>
-                  <li>randomize_hue: f32</li>
-                  <li>randomize_saturation: f32</li>
-                  <li>randomize_value: f32</li>
+                  <li>randomize_color_hue: f32</li>
+                  <li>randomize_color_saturation: f32</li>
+                  <li>randomize_color_value: f32</li>
                   <li>noise_scale: f32</li>
                 </ul>
               </li>
@@ -360,7 +437,13 @@
               <li><span class="tree-caret">value: ObjectDefinition</span>
                 <ul class="nested-tree-item">
                   <li>name: string</li>
-                  <li>stroke_depth_order: Enum&lt;STROKE_DEPTH_ORDER, u8&gt;</li>
+                  <li>
+                    <span class="tree-caret">stroke_depth_order: Enum&lt;StrokeDepthOrder, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>ORDER_2D_LAYERS = 0</li>
+                      <li>ORDER_3D_LOCATION = 1</li>
+                    </ul>
+                  </li>
                 </ul>
               </li>
             </ul>
@@ -377,7 +460,16 @@
                 <ul class="nested-tree-item">
                   <li>name: string</li>
                   <li>object_index: u32</li>
-                  <li>blend_mode: Enum&lt;BLEND_MODE, u8&gt;</li>
+                  <li><span class="tree-caret">blend_mode: Enum&lt;BlendMode, u8&gt;</span>
+                    <ul class="nested-tree-item">
+                      <li>REGULAR = 0</li>
+                      <li>HARD_LIGHT = 1</li>
+                      <li>ADD = 2</li>
+                      <li>SUBTRACT = 3</li>
+                      <li>MULTIPLY = 4</li>
+                      <li>DIVIDE = 5</li>
+                    </ul>
+                  </li>
                   <li><span class="tree-caret">flags: u8</span>
                     <ul class="nested-tree-item">
                       <li>use_lights: bool</li>
@@ -480,7 +572,15 @@
                         <li>size: u32</li>
                         <li><span class="tree-caret">data: StrokeAttributes*</span>
                           <ul class="nested-tree-item">
-                            <li>curve_type: u32</li>
+                            <li>
+                              <span class="tree-caret">type: Enum&lt;CurveType, u32&gt;</span>
+                              <ul class="nested-tree-item">
+                                <li>POLY = 0</li>
+                                <li>BEZIER = 1</li>
+                                <li>CATMUL_ROM = 2</li>
+                                <li>NURBS = 3</li>
+                              </ul>
+                            </li>
                             <li>material_index: u32</li>
                             <li>softness: f16</li>
                             <li>u_scale: f16</li>

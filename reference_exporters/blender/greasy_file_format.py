@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from csv import Error
 from itertools import repeat
-from math import ceil
+from math import ceil, e
 from typing import (
     Any,
     Generic,
@@ -13,11 +13,15 @@ from typing import (
     TypeVar,
     Callable,
     Union,
+    final,
 )
 from xmlrpc.client import Boolean
 import bpy
 import struct
 from bpy.types import (
+    CurveSlice,
+    Image,
+    MaterialGPencilStyle,
     Modifier,
     NodesModifier,
     Context,
@@ -33,6 +37,49 @@ from bpy.types import (
 )
 from .blend_loader import load_grease_pencil_to_mesh_node_tree
 
+GRADIENT_TYPE = {"LINEAR": 0, "RADIAL": 1}
+GRADIENT_COLOR_MODE = {"RGB": 0, "HSV": 1, "HSL": 2}
+GRADIENT_INTERPOLATION = {
+    "EASE": 0,
+    "CARDINAL": 1,
+    "LINEAR": 2,
+    "B_SPLINE": 3,
+    "CONSTANT": 4,
+    "NEAR": 5,
+    "FAR": 6,
+    "CLOCKWISE": 7,
+    "COUNTER_CLOCKWISE": 8,
+}
+TEXTURE_FORMAT = {
+    "JPEG": 0,
+    "OPEN_EXR": 1,
+    "PNG": 2,
+    "WEBP": 3,
+    "AVIF": 4,
+    "BMP": 5,
+    "TARGA": 6,
+    "TARGA_RAW": 7,
+    "TIFF": 8,
+}
+FILL_STYLE = {"SOLID": 0, "GRADIENT": 1, "TEXTURE": 2}
+LINE_TYPE = {"LINE": 0, "DOTS": 1, "SQUARES": 2}
+LINE_STYLE = {
+    "SOLID": 0,
+    "TEXTURE": 1,
+}
+LINE_PLACEMENT = {"COUNT": 0, "RADIUS": 1, "DENSITY": 2}
+LINE_ALIGNMENT = {"PATH": 0, "OBJECT": 1, "FIXED": 2}
+STROKE_DEPTH_ORDER = {"ORDER_2D_LAYERS": 0, "ORDER_3D_LOCATION": 1}
+BLEND_MODE = {
+    "REGULAR": 0,
+    "HARDLIGHT": 1,
+    "ADD": 2,
+    "SUBTRACT": 3,
+    "MULTIPLY": 4,
+    "DIVIDE": 5,
+}
+CURVE_TYPE = {"POLY": 0, "BEZIER": 1, "CATMUL_ROM": 2, "NURBS": 3}
+
 
 class GreasyEncodable(ABC):
     @abstractmethod
@@ -46,8 +93,8 @@ class GreasySizable(GreasyEncodable, ABC):
         return len(self.encode_data())
 
 
-TEncodable = TypeVar("TEncodable", GreasyEncodable, GreasyEncodable)
-TSizable = TypeVar("TSizable", GreasySizable, GreasySizable)
+TEncodable = TypeVar("TEncodable", bound=GreasyEncodable)
+TSizable = TypeVar("TSizable", bound=GreasySizable)
 
 
 class GreasyArray(GreasySizable, Generic[TEncodable]):
@@ -55,9 +102,14 @@ class GreasyArray(GreasySizable, Generic[TEncodable]):
         super().__init__()
         self.values: list[TEncodable] = []
 
+    def __len__(self):
+        return len(self.values)
+
+    def __getitem__(self, idx: int) -> TEncodable:
+        return self.values[idx]
+
     def encode_data(self) -> bytes:
-        count = struct.pack("<I", len(self.values))
-        result = bytes().join([count])
+        result = GreasyU32(len(self.values)).encode_data()
         for value in self.values:
             result = result.join([value.encode_data()])
         return result
@@ -72,19 +124,21 @@ class GreasyArray(GreasySizable, Generic[TEncodable]):
 class GreasySized(GreasySizable, Generic[TSizable]):
     def __init__(self, value: TSizable) -> None:
         super().__init__()
-        self.value: TSizable = value
+        self._value: TSizable = value
 
     def get_value(self) -> TSizable:
-        return self.value
+        return self._value
+
+    def set_value(self, value: TSizable):
+        self._value = value
 
     def encode_data(self) -> bytes:
-        size = struct.pack("<I", self.value.get_byte_size())
-        result = bytes().join([size, self.value.encode_data()])
-        return result
+        size = GreasyU32(self._value.get_byte_size())
+        return bytes().join([size.encode_data(), self._value.encode_data()])
 
     def get_byte_size(self) -> int:
         # Size of value plus 4 bytes for encoding the size of the value
-        return self.value.get_byte_size() + 4
+        return self._value.get_byte_size() + 4
 
 
 class GreasyBuffer(GreasySizable, Generic[TSizable]):
@@ -259,7 +313,7 @@ class GreasyF32(GreasySizable):
         self.value = value
 
     def encode_data(self) -> bytes:
-        return struct.pack("<f", self.value)
+        return struct.pack(F32_FORMAT, self.value)
 
     def get_byte_size(self) -> int:
         return 4
@@ -271,7 +325,7 @@ class GreasyF16(GreasySizable):
         self.value = value
 
     def encode_data(self) -> bytes:
-        return struct.pack("<3", self.value)
+        return struct.pack(F16_FORMAT, self.value)
 
     def get_byte_size(self) -> int:
         return 2
@@ -284,6 +338,18 @@ class GreasyU32(GreasySizable):
 
     def encode_data(self) -> bytes:
         return struct.pack("<I", self.value)
+
+    def get_byte_size(self) -> int:
+        return 4
+
+
+class GreasyByteColor(GreasySizable):
+    def __init__(self, value: tuple[float, float, float, float]) -> None:
+        super().__init__()
+        self.value = [value[0] * 255, value[1] * 255, value[2] * 255, value[3] * 255]
+
+    def encode_data(self) -> bytes:
+        return struct.pack("<BBBB", *self.value)
 
     def get_byte_size(self) -> int:
         return 4
@@ -371,48 +437,113 @@ class GreasyString(GreasySizable):
         return bytes().join([GreasyU32(len(data)).encode_data(), data])
 
 
-class GreasyStrokeAttributes(GreasySizable):
-    def __init__(self) -> None:
+class GreasyGradientStop(GreasySizable):
+    def __init__(self, position: float, alpha: float, color: GreasyVec4) -> None:
         super().__init__()
-
-    def get_byte_size(self) -> int:
-        return 0
+        self.position = GreasyF32(position)
+        self.alpha = GreasyF32(alpha)
+        self.color = color
 
     def encode_data(self) -> bytes:
-        return bytes()
-
-
-class GreasyStrokePointAttributes(GreasySizable):
-    def __init__(self) -> None:
-        super().__init__()
-
-    def get_byte_size(self) -> int:
-        return 0
-
-    def encode_data(self) -> bytes:
-        return bytes()
-
-
-class GreasyMeshAttributes(GreasySizable):
-    def __init__(self) -> None:
-        super().__init__()
+        return bytes().join(
+            [
+                self.color.encode_data(),
+                self.alpha.encode_data(),
+                self.position.encode_data(),
+            ]
+        )
 
     def get_byte_size(self) -> int:
-        return 0
+        return (
+            self.color.get_byte_size()
+            + self.alpha.get_byte_size()
+            + self.position.get_byte_size()
+        )
+
+
+class GreasyGradient(GreasySizable):
+    def __init__(self, grease_pencil_material: MaterialGPencilStyle) -> None:
+        super().__init__()
+        assert grease_pencil_material.gradient is not None
+        gradient = grease_pencil_material.gradient
+        self.type = GreasyU8(GRADIENT_TYPE[grease_pencil_material.gradient_type])
+        self.color_mode = GreasyU8(GRADIENT_COLOR_MODE[gradient.color_mode])
+        self.interpolation = GreasyU8(0)
+        if self.type == GRADIENT_TYPE["LINEAR"]:
+            self.interpolation = GreasyU8(
+                GRADIENT_INTERPOLATION[gradient.interpolation]
+            )
+        elif self.type == GRADIENT_TYPE["RADIAL"]:
+            self.interpolation = GreasyU8(
+                GRADIENT_INTERPOLATION[gradient.hue_interpolation]
+            )
+        self.stops: GreasyArray[GreasySized[GreasyGradientStop]] = GreasyArray()
+        for s in gradient.elements:
+            alpha = s.alpha
+            position = s.position
+            color = GreasyVec4(4, (s.color[0], s.color[1], s.color[2], s.color[3]))  # type: ignore
+            self.stops.append(GreasySized(GreasyGradientStop(position, alpha, color)))
 
     def encode_data(self) -> bytes:
-        return bytes()
-
-
-class GreasyMeshVertexAttributes(GreasySizable):
-    def __init__(self) -> None:
-        super().__init__()
+        return bytes().join(
+            [
+                self.type.encode_data(),
+                self.color_mode.encode_data(),
+                self.interpolation.encode_data(),
+                self.stops.encode_data(),
+            ]
+        )
 
     def get_byte_size(self) -> int:
-        return 0
+        return (
+            self.type.get_byte_size()
+            + self.color_mode.get_byte_size()
+            + self.interpolation.get_byte_size()
+            + self.stops.get_byte_size()
+        )
+
+
+class GreasyTextureDefinition(GreasySizable):
+    def __init__(self, texture_buffers: GreasyOpaqueBuffer, image: Image) -> None:
+        super().__init__()
+        self.name = GreasyString(image.name)
+        if image.file_format not in TEXTURE_FORMAT:
+            raise Error(f"{image.file_format} is not a supported format")
+        self.texture_format = GreasyU8(TEXTURE_FORMAT[image.file_format])
+        self.texture_size = GreasyU32(0)
+        packed_file = image.packed_file
+        if packed_file is None:
+            temp = image.copy()
+            if temp is None:
+                raise Error(f"Unable to create a copy of datablock {image.name}")
+            try:
+                temp.pack()
+                packed_file = temp.packed_file
+                if packed_file is None:
+                    raise Error(f"Unable to populate buffer with {image.name}")
+                self.texture_size = GreasyU32(packed_file.size)
+                texture_buffers.append_bytes(packed_file.data)
+            finally:
+                bpy.data.images.remove(temp)
+        else:
+            self.texture_size = GreasyU32(packed_file.size)
+            texture_buffers.append_bytes(packed_file.data)
 
     def encode_data(self) -> bytes:
-        return bytes()
+        return bytes().join(
+            [
+                self.name.encode_data(),
+                self.texture_format.encode_data(),
+                self.texture_size.encode_data(),
+            ]
+        )
+
+    def get_byte_size(self) -> int:
+        return (
+            self.name.get_byte_size()
+            + self.texture_format.get_byte_size()
+            + self.texture_size.get_byte_size()
+        )
 
 
 class GreasyBuffers(GreasySizable):
@@ -498,88 +629,93 @@ def get_evaluated_geometry(
         return data, temp_obj
 
 
-class GreasyFrameLayer(GreasySizable):
+class GreasyMeshMaterialDefinition(GreasySizable):
     def __init__(
         self,
-        layer_index: int,
-        stroke_count: int,
-        stroke_point_count: int,
-        mesh_count: int,
-        mesh_triangle_count: int,
-        mesh_point_count: int,
+        gradients: GreasyArray[GreasySized[GreasyGradient]],
+        texture_buffer: GreasyOpaqueBuffer,
+        textures: GreasyArray[GreasySized[GreasyTextureDefinition]],
+        material: Material,
     ) -> None:
-        self.layer_index = GreasyU32(layer_index)
-        self.stroke_count = GreasyU32(stroke_count)
-        self.stroke_point_count = GreasyU32(stroke_point_count)
-        self.mesh_count = GreasyU32(mesh_count)
-        self.mesh_triangle_count = GreasyU32(mesh_triangle_count)
-        self.mesh_point_count = GreasyU32(mesh_point_count)
-
-    def get_byte_size(self) -> int:
-        return (
-            self.layer_index.get_byte_size()
-            + self.stroke_count.get_byte_size()
-            + self.stroke_point_count.get_byte_size()
-            + self.mesh_count.get_byte_size()
-            + self.mesh_triangle_count.get_byte_size()
-            + self.mesh_point_count.get_byte_size()
+        assert material.grease_pencil is not None
+        self.name = GreasyString(material.name)
+        grease_pencil_material = material.grease_pencil
+        self.fill_style = GreasyU8(FILL_STYLE[grease_pencil_material.fill_style])
+        self.flags = GreasyU8Flags()
+        self.flags[0] = grease_pencil_material.use_fill_holdout
+        self.flags[1] = grease_pencil_material.texture_clamp
+        self.base_color = GreasyVec4(4, (grease_pencil_material.fill_color[0], grease_pencil_material.fill_color[1], grease_pencil_material.fill_color[2], grease_pencil_material.fill_color[3]))  # type: ignore
+        self.blend = GreasyF32(grease_pencil_material.mix_factor)
+        self.offset = GreasyVec2(
+            4,
+            (
+                grease_pencil_material.texture_offset[0],
+                grease_pencil_material.texture_offset[1],
+            ),
         )
+        self.rotation = GreasyF32(grease_pencil_material.texture_angle)
+        self.scale = GreasyVec2(
+            4,
+            (
+                grease_pencil_material.texture_scale[0],
+                grease_pencil_material.texture_scale[1],
+            ),
+        )
+        self.fill_index = GreasyU32(0)
+        if (
+            grease_pencil_material.fill_style == "TEXTURE"
+            and grease_pencil_material.fill_image is not None
+        ):
+            found_texture = False
+            for i, t in enumerate(textures):
+                assert t is GreasySized[GreasyTextureDefinition]
+                assert t.value is GreasyTextureDefinition
+                if (
+                    grease_pencil_material.fill_image is not None
+                    and grease_pencil_material.fill_image.name == t.value.name
+                ):
+                    found_texture = True
+                    self.fill_index = GreasyU32(i)
+                    break
+            if not found_texture:
+                self.texture_index = GreasyU32(len(textures))
+                textures.append(
+                    GreasySized(
+                        GreasyTextureDefinition(
+                            texture_buffer, grease_pencil_material.fill_image
+                        )
+                    )
+                )
+        elif grease_pencil_material.fill_style == "GRADIENT":
+            self.fill_index = GreasyU32(len(gradients))
+            gradients.append(GreasySized(GreasyGradient(grease_pencil_material)))
 
     def encode_data(self) -> bytes:
         return bytes().join(
             [
-                self.layer_index.encode_data(),
-                self.stroke_count.encode_data(),
-                self.stroke_point_count.encode_data(),
-                self.mesh_count.encode_data(),
-                self.mesh_triangle_count.encode_data(),
-                self.mesh_point_count.encode_data(),
+                self.name.encode_data(),
+                self.fill_style.encode_data(),
+                self.flags.encode_data(),
+                self.fill_index.encode_data(),
+                self.base_color.encode_data(),
+                self.blend.encode_data(),
+                self.offset.encode_data(),
+                self.rotation.encode_data(),
+                self.scale.encode_data(),
             ]
         )
-
-
-class GreasyFrame(GreasySizable):
-    def __init__(self, frame_number: int) -> None:
-        self.frame_number = GreasyU32(frame_number)
-        self.layers: GreasyArray[GreasySized[GreasyFrameLayer]] = GreasyArray()
-        self.buffers = GreasyBuffers()
 
     def get_byte_size(self) -> int:
         return (
-            self.frame_number.get_byte_size()
-            + self.layers.get_byte_size()
-            + self.buffers.get_byte_size()
-        )
-
-    def add_layer(
-        self,
-        obj: Object,
-        layer_index: int,
-        layer: GreasePencilLayer,
-        frame: GreasePencilFrame,
-        context: Context,
-    ) -> None:
-        assert obj is not None
-        temp_obj = None
-        try:
-            geo, temp_obj = get_evaluated_geometry(
-                frame.frame_number, obj, layer_index, context
-            )
-            print("GOT GEO")
-            # drawing = frame.drawing
-            # TODO: Add layer data to buffers
-            return
-        finally:
-            if temp_obj != None:
-                bpy.data.objects.remove(temp_obj)
-
-    def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.frame_number.encode_data(),
-                self.layers.encode_data(),
-                self.buffers.encode_data(),
-            ]
+            self.name.get_byte_size()
+            + self.fill_style.get_byte_size()
+            + self.flags.get_byte_size()
+            + self.fill_index.get_byte_size()
+            + self.base_color.get_byte_size()
+            + self.blend.get_byte_size()
+            + self.offset.get_byte_size()
+            + self.rotation.get_byte_size()
+            + self.scale.get_byte_size()
         )
 
 
@@ -602,12 +738,10 @@ class GreasyLayerDefinition(GreasySizable):
         name: str,
         layer: GreasePencilLayer,
         object_index: int,
-        greasy_layers: list[Self],
+        greasy_layers: GreasyArray[GreasySized[Self]],
     ) -> None:
         self.name = GreasyString(name)
-        # layer.blend_mode
-        # TODO: Map blend mode
-        self.blend_mode = GreasyU8(0)
+        self.blend_mode = GreasyU8(BLEND_MODE[layer.blend_mode])
         self.opacity = GreasyF32(layer.opacity)
         self.translation = GreasyVec3(
             4,
@@ -622,7 +756,9 @@ class GreasyLayerDefinition(GreasySizable):
             4, (layer.rotation.x, layer.rotation.y, layer.rotation.z)
         )
         self.scale = GreasyVec3(4, (layer.scale.x, layer.scale.y, layer.scale.z))
-        self.tint_color = GreasyVec4(4, (layer.tint_color.r, layer.tint_color.g, layer.tint_color.b, 1))
+        self.tint_color = GreasyVec4(
+            4, (layer.tint_color.r, layer.tint_color.g, layer.tint_color.b, 1)
+        )
         self.tint_factor = GreasyF32(layer.tint_factor)
         self.radius_offset = GreasyF32(layer.radius_offset)
         self.flags = GreasyU8Flags()
@@ -633,14 +769,18 @@ class GreasyLayerDefinition(GreasySizable):
                 if mask_layer.hide:
                     continue
 
-                def find_layer_mask(item: GreasyLayerDefinition) -> bool:
+                def find_layer_mask(item: GreasySized[Self]) -> bool:
                     return (
-                        item.name == mask_layer.name
-                        and item.object_index == self.object_index
+                        item.get_value().name == mask_layer.name
+                        and item.get_value().object_index == self.object_index
                     )
 
-                index = find_index(greasy_layers, find_layer_mask)\                
-                self.masks.append(GreasySized(GreasyLayerMask(index, mask_layer.invert)))
+                index = find_index(greasy_layers, find_layer_mask)
+                if index < 0:
+                    index = 0
+                self.masks.append(
+                    GreasySized(GreasyLayerMask(index, mask_layer.invert))
+                )
 
     def encode_data(self) -> bytes:
         return bytes().join(
@@ -656,221 +796,721 @@ class GreasyLayerDefinition(GreasySizable):
                 self.tint_color.encode_data(),
                 self.tint_factor.encode_data(),
                 self.radius_offset.encode_data(),
-                self.masks.encode_data()
+                self.masks.encode_data(),
             ]
         )
 
-    def get_byte_size(self) -> int:        
+    def get_byte_size(self) -> int:
         return (
-            self.name.get_byte_size() +
-            self.object_index.get_byte_size() +
-            self.blend_mode.get_byte_size() +
-            self.flags.get_byte_size() +
-            self.opacity.get_byte_size() +
-            self.translation.get_byte_size() +
-            self.rotation_euler.get_byte_size() +
-            self.scale.get_byte_size() +
-            self.tint_color.get_byte_size() +
-            self.tint_factor.get_byte_size() +
-            self.radius_offset.get_byte_size() +
-            self.masks.get_byte_size() 
+            self.name.get_byte_size()
+            + self.object_index.get_byte_size()
+            + self.blend_mode.get_byte_size()
+            + self.flags.get_byte_size()
+            + self.opacity.get_byte_size()
+            + self.translation.get_byte_size()
+            + self.rotation_euler.get_byte_size()
+            + self.scale.get_byte_size()
+            + self.tint_color.get_byte_size()
+            + self.tint_factor.get_byte_size()
+            + self.radius_offset.get_byte_size()
+            + self.masks.get_byte_size()
         )
 
+
 class GreasyStrokeMaterialDefinition(GreasySized):
-    def __init__(self, material: Material) -> None:
-        self.name = GreasyString(material.name)
+    def __init__(
+        self,
+        texture_buffer: GreasyOpaqueBuffer,
+        textures: GreasyArray[GreasySized[GreasyTextureDefinition]],
+        material: Material,
+    ) -> None:
         assert material.grease_pencil is not None
+        self.name = GreasyString(material.name)
         grease_pencil_material = material.grease_pencil
-        self.alignment = GreasyU8(0)
-        if grease_pencil_material.alignment_mode == "OBJECT":
-            self.alignment = GreasyU8(1)
-        elif grease_pencil_material.alignment_mode == "FIXED":
-            self.alignment = GreasyU8(2)
-        self.rotation = grease_pencil_material.alignment_rotation
-        self.base_color = GreasyVec4(4, (grease_pencil_material.color[0],grease_pencil_material.color[1], grease_pencil_material.color[2], grease_pencil_material.color[3]))
-        self.fill_style = GreasyU8(0)
-        if grease_pencil_material.fill_style == "GRADIENT":
-            self.fill_style = GreasyU8(1)
-        elif grease_pencil_material.fill_style == "TEXTURE":
-            self.fill_style = GreasyU8(2)
-            self.fill_texture = grease_pencil_material.fill_image
+        self.alignment = GreasyU8(LINE_ALIGNMENT[grease_pencil_material.alignment_mode])
+        self.placement = GreasyU8(LINE_PLACEMENT[grease_pencil_material.placement_mode])
+        self.rotation = GreasyF32(grease_pencil_material.alignment_rotation)
+        self.base_color = GreasyVec4(4, (grease_pencil_material.color[0], grease_pencil_material.color[1], grease_pencil_material.color[2], grease_pencil_material.color[3]))  # type: ignore
+        self.line_style = GreasyU8(LINE_STYLE[grease_pencil_material.stroke_style])
+        self.texture_index = GreasyU32(0)
+        if (
+            grease_pencil_material.stroke_style == "TEXTURE"
+            and grease_pencil_material.stroke_image is not None
+        ):
+            found_texture = False
+            for i, t in enumerate(textures):
+                if (
+                    grease_pencil_material.stroke_image is not None
+                    and grease_pencil_material.stroke_image.name == t.get_value().name
+                ):
+                    found_texture = True
+                    self.texture_index = GreasyU32(i)
+                    break
+            if not found_texture:
+                self.texture_index = GreasyU32(len(textures))
+                textures.append(
+                    GreasySized(
+                        GreasyTextureDefinition(
+                            texture_buffer, grease_pencil_material.stroke_image
+                        )
+                    )
+                )
+        self.line_type = GreasyU8(LINE_TYPE[grease_pencil_material.mode])
+        self.flags = GreasyU8Flags()
+        self.flags[0] = grease_pencil_material.use_stroke_holdout
+        self.flags[1] = grease_pencil_material.use_overlap_strokes
+        self.placement_parameter = GreasyF32(0)
+        if grease_pencil_material.placement_mode == "COUNT":
+            self.placement_parameter = GreasyF32(grease_pencil_material.placement_count)
+        elif grease_pencil_material.placement_mode == "DENSITY":
+            self.placement_parameter = GreasyF32(
+                grease_pencil_material.placement_density
+            )
+        elif grease_pencil_material.placement_mode == "RADIUS":
+            self.placement_parameter = GreasyF32(
+                grease_pencil_material.placement_radius_spacing
+            )
+        self.randomize_size = GreasyF32(0)
+        self.randomize_strength = GreasyF32(0)
+        self.randomize_rotation = GreasyF32(0)
+        self.randomize_color_hue = GreasyF32(0)
+        self.randomize_color_saturation = GreasyF32(0)
+        self.randomize_color_value = GreasyF32(0)
+        self.noise_scale = GreasyF32(0)
+        if grease_pencil_material.use_randomization:
+            self.randomize_size = GreasyF32(grease_pencil_material.random_size_factor)
+            self.randomize_strength = GreasyF32(
+                grease_pencil_material.random_strength_factor
+            )
+            self.randomize_rotation = GreasyF32(
+                grease_pencil_material.random_rotation_factor
+            )
+            self.randomize_color_hue = GreasyF32(
+                grease_pencil_material.random_hue_factor
+            )
+            self.randomize_color_saturation = GreasyF32(
+                grease_pencil_material.random_rotation_factor
+            )
+            self.randomize_color_value = GreasyF32(
+                grease_pencil_material.random_value_factor
+            )
+            self.noise_scale = GreasyF32(grease_pencil_material.random_noise_scale)
+            self.noise_seed = GreasyF32(grease_pencil_material.random_noise_seed)
 
     def encode_data(self) -> bytes:
-        return bytes().join([
+        return bytes().join(
+            [
+                self.name.encode_data(),
+                self.line_type.encode_data(),
+                self.line_style.encode_data(),
+                self.placement.encode_data(),
+                self.alignment.encode_data(),
+                self.flags.encode_data(),
+                self.base_color.encode_data(),
+                self.placement_parameter.encode_data(),
+                self.rotation.encode_data(),
+                self.randomize_size.encode_data(),
+                self.randomize_strength.encode_data(),
+                self.randomize_rotation.encode_data(),
+                self.randomize_color_hue.encode_data(),
+                self.randomize_color_saturation.encode_data(),
+                self.randomize_color_value.encode_data(),
+                self.noise_scale.encode_data(),
+                self.noise_seed.encode_data(),
+                self.texture_index.encode_data(),
+            ]
+        )
 
-        ])
-
-
-class GreasyMeshMaterialDefinition:
-    def __init__(self, material: Material) -> None:
-        self.name = material.name
-        if material.grease_pencil is not None:
-            grease_pencil_material = material.grease_pencil
-            self.fill_style = 0
-            self.fill_texture
-            if grease_pencil_material.fill_style == "GRADIENT":
-                self.fill_style = 1
-            elif grease_pencil_material.fill_style == "TEXTURE":
-                self.fill_style = 2
-                self.fill_texture = grease_pencil_material.fill_image
-
-    def encode_data(self) -> bytes:
-        return bytes()
+    def get_byte_size(self) -> int:
+        return (
+            self.name.get_byte_size()
+            + self.line_type.get_byte_size()
+            + self.line_style.get_byte_size()
+            + self.placement.get_byte_size()
+            + self.alignment.get_byte_size()
+            + self.flags.get_byte_size()
+            + self.base_color.get_byte_size()
+            + self.placement_parameter.get_byte_size()
+            + self.rotation.get_byte_size()
+            + self.randomize_size.get_byte_size()
+            + self.randomize_strength.get_byte_size()
+            + self.randomize_rotation.get_byte_size()
+            + self.randomize_color_hue.get_byte_size()
+            + self.randomize_color_saturation.get_byte_size()
+            + self.randomize_color_value.get_byte_size()
+            + self.noise_scale.get_byte_size()
+            + self.noise_seed.get_byte_size()
+            + self.texture_index.get_byte_size()
+        )
 
 
 X = TypeVar("X")
 
 
-def find_index(lst: list[X], matches: Callable[[X], bool]) -> int:
+def find_index(lst: GreasyArray[TSizable], matches: Callable[[TSizable], bool]) -> int:
     for i, l in enumerate(lst):
         if matches(l):
             return i
     return -1
 
 
-class GreasyObjectDefinition:
+class GreasyFrameLayer(GreasySizable):
     def __init__(
         self,
-        name: str,
-        layers: GreasePencilv3Layers,
+        layer_index: int,
+        stroke_count: int,
+        stroke_point_count: int,
+        mesh_count: int,
+        mesh_triangle_count: int,
+        mesh_point_count: int,
+    ) -> None:
+        super().__init__()
+        self.layer_index = GreasyU32(layer_index)
+        self.stroke_count = GreasyU32(stroke_count)
+        self.stroke_point_count = GreasyU32(stroke_point_count)
+        self.mesh_count = GreasyU32(mesh_count)
+        self.mesh_triangle_count = GreasyU32(mesh_triangle_count)
+        self.mesh_point_count = GreasyU32(mesh_point_count)
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.layer_index.encode_data(),
+                self.stroke_count.encode_data(),
+                self.stroke_point_count.encode_data(),
+                self.mesh_count.encode_data(),
+                self.mesh_triangle_count.encode_data(),
+                self.mesh_point_count.encode_data(),
+            ]
+        )
+
+    def get_byte_size(self) -> int:
+        return (
+            self.layer_index.get_byte_size()
+            + self.stroke_count.get_byte_size()
+            + self.stroke_point_count.get_byte_size()
+            + self.mesh_count.get_byte_size()
+            + self.mesh_triangle_count.get_byte_size()
+            + self.mesh_point_count.get_byte_size()
+        )
+
+
+class GreasyFrame(GreasySizable):
+    def __init__(self, frame_number: int) -> None:
+        self.frame_number = GreasyU32(frame_number)
+        self.layers: GreasyArray[GreasySized[GreasyFrameLayer]] = GreasyArray()
+        self.buffers = GreasyBuffers()
+
+    def get_byte_size(self) -> int:
+        return (
+            self.frame_number.get_byte_size()
+            + self.layers.get_byte_size()
+            + self.buffers.get_byte_size()
+        )
+
+    def add_layer(
+        self,
         context: Context,
         obj: Object,
-        greasy_objects: list[Self],
-        greasy_layers: list[GreasyLayerDefinition],
-        greasy_frames: dict[int, GreasyFrame],
+        layer_index: int,
+        layer: GreasePencilLayer,
+        frame: GreasePencilFrame,
+        stroke_materials: GreasyArray[GreasySized[GreasyStrokeMaterialDefinition]],
+        mesh_materials: GreasyArray[GreasySized[GreasyMeshMaterialDefinition]],
+        greasy_layers: GreasyArray[GreasySized[GreasyLayerDefinition]],
     ) -> None:
-        self.object_index = len(greasy_objects)
-        self.name = name
-        self.layer_map = {}
-        for i, layer in enumerate(layers):
-            greasy_layers.append(
-                GreasyLayerDefinition(
-                    layer.name, layer, self.object_index, greasy_layers
+        assert obj is not None
+        stroke_count = 0
+        stroke_point_count = 0
+        mesh_count = 0
+        mesh_triangle_count = 0
+        mesh_point_count = 0
+        temp_obj = None
+        try:
+            geo, temp_obj = get_evaluated_geometry(
+                frame.frame_number, obj, layer_index, context
+            )
+            print("GOT GEO")
+            drawing = frame.drawing
+            # TODO: Add layer data to buffers
+        finally:
+            if temp_obj != None:
+                bpy.data.objects.remove(temp_obj)
+        self.layers.append(
+            GreasySized(
+                GreasyFrameLayer(
+                    layer_index,
+                    stroke_count,
+                    stroke_point_count,
+                    mesh_count,
+                    mesh_triangle_count,
+                    mesh_point_count,
                 )
             )
-        self.build_frames(obj, layers, context, greasy_layers, greasy_frames)
+        )
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.frame_number.encode_data(),
+                self.layers.encode_data(),
+                self.buffers.encode_data(),
+            ]
+        )
+
+
+class GreasyStrokeAttributes(GreasySizable):
+    def __init__(
+        self,
+        curve_type: int,
+        start_cap: bool,
+        end_cap: bool,
+        cyclic: bool,
+        softness: float,
+        u_scale: float,
+        aspect_ratio: float,
+        material_index: int,
+        point_start_index: int,
+        point_count: int,
+    ) -> None:
+        super().__init__()
+        self.curve_type = GreasyU8(curve_type)
+        self.flags = GreasyU8Flags()
+        self.flags[0] = start_cap
+        self.flags[1] = end_cap
+        self.flags[2] = cyclic
+        self.softness = GreasyF32(softness)
+        self.u_scale = GreasyF16(u_scale)
+        self.aspect_ratio = GreasyF16(aspect_ratio)
+        self.material_index = GreasyU32(material_index)
+        self.point_start_index = GreasyU32(point_start_index)
+        self.point_count = GreasyU32(point_count)
+
+    def get_byte_size(self) -> int:
+        return (
+            self.curve_type.get_byte_size()
+            + self.flags.get_byte_size()
+            + self.softness.get_byte_size()
+            + self.u_scale.get_byte_size()
+            + self.aspect_ratio.get_byte_size()
+            + self.material_index.get_byte_size()
+            + self.point_start_index.get_byte_size()
+            + self.point_count.get_byte_size()
+        )
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.curve_type.encode_data(),
+                self.flags.encode_data(),
+                self.softness.encode_data(),
+                self.u_scale.encode_data(),
+                self.aspect_ratio.encode_data(),
+                self.material_index.encode_data(),
+                self.point_start_index.encode_data(),
+                self.point_count.encode_data(),
+            ]
+        )
+
+
+class GreasyStrokePointAttributes(GreasySizable):
+    def __init__(
+        self,
+        opacity: float,
+        rotation: float,
+        radius: float,
+        factor: float,
+        length: float,
+        source_point_index: int,
+        vertex_color: tuple[float, float, float, float],
+    ) -> None:
+        super().__init__()
+        self.opacity = GreasyF16(opacity)
+        self.rotation = GreasyF16(rotation)
+        self.radius = GreasyF16(radius)
+        self.factor = GreasyF16(factor)
+        self.length = GreasyF16(length)
+        self.source_point_index = GreasyU32(source_point_index)
+        self.vertex_color = GreasyByteColor(vertex_color)
+
+    def get_byte_size(self) -> int:
+        return (
+            self.opacity.get_byte_size()
+            + self.rotation.get_byte_size()
+            + self.radius.get_byte_size()
+            + self.factor.get_byte_size()
+            + self.length.get_byte_size()
+            + self.source_point_index.get_byte_size()
+            + self.vertex_color.get_byte_size()
+        )
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.opacity.encode_data(),
+                self.rotation.encode_data(),
+                self.radius.encode_data(),
+                self.factor.encode_data(),
+                self.length.encode_data(),
+                self.source_point_index.encode_data(),
+                self.vertex_color.encode_data(),
+            ]
+        )
+
+
+class GreasyMeshAttributes(GreasySizable):
+    def __init__(
+        self,
+        uv_translation: tuple[float, float],
+        uv_scale: tuple[float, float],
+        fill_color: tuple[float, float, float, float],
+        fill_opacity: float,
+        material_index: int,
+        triangle_start_index: int,
+        triangle_count: int,
+    ) -> None:
+        super().__init__()
+        self.uv_translation = GreasyVec2(2, uv_translation)
+        self.uv_scale = GreasyVec2(2, uv_scale)
+        self.fill_color = GreasyByteColor(fill_color)
+        self.fill_opacity = GreasyF32(fill_opacity)
+        self.material_index = GreasyU32(material_index)
+        self.start_index = GreasyU32(triangle_start_index)
+        self.triangle_count = GreasyU32(triangle_count)
+
+    def get_byte_size(self) -> int:
+        return (
+            self.uv_translation.get_byte_size()
+            + self.uv_scale.get_byte_size()
+            + self.fill_color.get_byte_size()
+            + self.fill_opacity.get_byte_size()
+            + self.material_index.get_byte_size()
+            + self.start_index.get_byte_size()
+            + self.triangle_count.get_byte_size()
+        )
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.uv_translation.encode_data(),
+                self.uv_scale.encode_data(),
+                self.fill_color.encode_data(),
+                self.fill_opacity.encode_data(),
+                self.material_index.encode_data(),
+                self.start_index.encode_data(),
+                self.triangle_count.encode_data(),
+            ]
+        )
+
+
+class GreasyMeshVertexAttributes(GreasySizable):
+    def __init__(self, uv_position: tuple[float, float]) -> None:
+        super().__init__()
+        self.uv_position = GreasyVec2(2, uv_position)
+
+    def get_byte_size(self) -> int:
+        return self.uv_position.get_byte_size()
+
+    def encode_data(self) -> bytes:
+        return self.uv_position.encode_data()
+
+
+class GreasyObjectDefinition(GreasySized):
+    def __init__(
+        self,
+        context: Context,
+        obj: Object,
+        data: GreasePencil,
+        texture_data: GreasyOpaqueBuffer,
+        textures: GreasyArray[GreasySized[GreasyTextureDefinition]],
+        gradients: GreasyArray[GreasySized[GreasyGradient]],
+        stroke_materials: GreasyArray[GreasySized[GreasyStrokeMaterialDefinition]],
+        mesh_materials: GreasyArray[GreasySized[GreasyMeshMaterialDefinition]],
+        greasy_objects: GreasyArray[GreasySized[Self]],
+        greasy_layers: GreasyArray[GreasySized[GreasyLayerDefinition]],
+        greasy_frames: GreasyArray[GreasySized[GreasyFrame]],
+        frame_range: tuple[int, int],
+    ) -> None:
+        # Add materials
+        for material_slot in obj.material_slots:
+            if material_slot.material is None:
+                continue
+            mat = material_slot.material
+            mesh_material: GreasyMeshMaterialDefinition | None = None
+            for m in mesh_materials:
+                assert isinstance(m, GreasySized)
+                assert isinstance(m.get_value(), GreasyMeshMaterialDefinition)
+                if m.get_value().name == mat.name:
+                    mesh_material = m.get_value()
+                    break
+            if mesh_material == None:
+                mesh_materials.append(
+                    GreasySized(
+                        GreasyMeshMaterialDefinition(
+                            gradients, texture_data, textures, mat
+                        )
+                    )
+                )
+            stroke_material: GreasyStrokeMaterialDefinition | None = None
+            for m in stroke_materials:
+                if m.get_value().name == mat.name:
+                    stroke_material = m.get_value()
+                    break
+            if stroke_material == None:
+                stroke_materials.append(
+                    GreasySized(
+                        GreasyStrokeMaterialDefinition(texture_data, textures, mat)
+                    )
+                )
+        self.object_index = len(greasy_objects)
+        self.name = GreasyString(obj.name)
+        self.flags = GreasyU8Flags()
+        self.flags[0] = obj.use_grease_pencil_lights
+        if data.stroke_depth_order == "2D":
+            self.stroke_depth_order = GreasyU8(STROKE_DEPTH_ORDER["ORDER_2D_LAYERS"])
+        elif data.stroke_depth_order == "3D":
+            self.stroke_depth_order = GreasyU8(STROKE_DEPTH_ORDER["ORDER_3D_LOCATION"])
+        self.layer_map = {}
+        for layer in data.layers:
+            greasy_layers.append(
+                GreasySized(
+                    GreasyLayerDefinition(
+                        layer.name, layer, self.object_index, greasy_layers
+                    )
+                )
+            )
+        self.build_frames(
+            context,
+            obj,
+            data,
+            texture_data,
+            textures,
+            gradients,
+            stroke_materials,
+            mesh_materials,
+            greasy_objects,
+            greasy_layers,
+            greasy_frames,
+            frame_range,
+        )
 
     def build_frames(
         self,
-        obj: Object,
-        layers: GreasePencilv3Layers,
         context: Context,
-        greasy_layers: list[GreasyLayerDefinition],
-        greasy_frames: dict[int, GreasyFrame],
+        obj: Object,
+        data: GreasePencil,
+        texture_data: GreasyOpaqueBuffer,
+        textures: GreasyArray[GreasySized[GreasyTextureDefinition]],
+        gradients: GreasyArray[GreasySized[GreasyGradient]],
+        stroke_materials: GreasyArray[GreasySized[GreasyStrokeMaterialDefinition]],
+        mesh_materials: GreasyArray[GreasySized[GreasyMeshMaterialDefinition]],
+        greasy_objects: GreasyArray[GreasySized[Self]],
+        greasy_layers: GreasyArray[GreasySized[GreasyLayerDefinition]],
+        greasy_frames: GreasyArray[GreasySized[GreasyFrame]],
+        frame_range: tuple[int, int],
     ):
-        for layer_index, layer in enumerate(layers):
+        for layer in data.layers:
+
+            def find_layer_index(item: GreasySized[GreasyLayerDefinition]) -> bool:
+                v = item.get_value()
+                return (
+                    v.object_index == self.object_index and v.name.value == layer.name
+                )
+
+            layer_index = find_index(greasy_layers, find_layer_index)
             frames = layer.frames
-            if frames == None:
+            if frames == None or len(frames) == 0:
                 continue
-            for frame in layer.frames:
-                current_greasy_frame = None
-                if frame.frame_number not in greasy_frames:
-                    current_greasy_frame = GreasyFrame(frame.frame_number)
-                    greasy_frames[frame.frame_number] = current_greasy_frame
-                else:
-                    current_greasy_frame = greasy_frames[frame.frame_number]
-                current_greasy_frame.add_layer(obj, layer_index, layer, frame, context)
+            next_frame = 0
+            layer_frame_index = 0
+            while next_frame < len(greasy_frames) and layer_frame_index < len(
+                layer.frames
+            ):
+                current_greasy_frame = greasy_frames[next_frame]
+                current_greasy_frame_number = (
+                    current_greasy_frame.get_value().frame_number
+                )
+                current_frame = frames[layer_frame_index]
+                current_frame_number = current_frame.frame_number - frame_range[0]
+                if current_frame_number > frame_range[1]:
+                    break
+                if current_frame_number == current_greasy_frame_number:
+                    current_greasy_frame.get_value().add_layer(
+                        context,
+                        obj,
+                        layer_index,
+                        layer,
+                        current_frame,
+                        stroke_materials,
+                        mesh_materials,
+                        greasy_layers,
+                    )
+                    next_frame = next_frame + 1
+                layer_frame_index = layer_frame_index + 1
 
     def encode_data(self) -> bytes:
-        return bytes()
+        return bytes().join(
+            [
+                self.name.encode_data(),
+                self.flags.encode_data(),
+                self.stroke_depth_order.encode_data(),
+            ]
+        )
+
+    def get_byte_size(self) -> int:
+        return (
+            self.name.get_byte_size()
+            + self.flags.get_byte_size()
+            + self.stroke_depth_order.get_byte_size()
+        )
 
 
-class GreasyFile:
+class GreasyBufferStrides(GreasySizable):
+    def __init__(self) -> None:
+        self.strokes = GreasyU32(20)
+        self.stroke_positions = GreasyU32(16)
+        self.stroke_point_attributes = GreasyU32(20)
+        self.meshes = GreasyU32(28)
+        self.mesh_triangle_indices = GreasyU32(4)
+        self.mesh_vertex_positions = GreasyU32(16)
+        self.mesh_vertex_attributes = GreasyU32(4)
+
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.strokes.encode_data(),
+                self.stroke_positions.encode_data(),
+                self.stroke_point_attributes.encode_data(),
+                self.meshes.encode_data(),
+                self.mesh_triangle_indices.encode_data(),
+                self.mesh_vertex_positions.encode_data(),
+                self.mesh_vertex_attributes.encode_data(),
+            ]
+        )
+
+    def get_byte_size(self) -> int:
+        return (
+            self.strokes.get_byte_size()
+            + self.stroke_positions.get_byte_size()
+            + self.stroke_point_attributes.get_byte_size()
+            + self.meshes.get_byte_size()
+            + self.mesh_triangle_indices.get_byte_size()
+            + self.mesh_vertex_positions.get_byte_size()
+            + self.mesh_vertex_attributes.get_byte_size()
+        )
+
+
+class GreasyFrontmatter(GreasySizable):
     def __init__(
         self,
-        collection: Collection,
-        frame_range: Sequence[int],
         context: Context,
-    ):
-        self.stroke_materials: list[GreasyStrokeMaterialDefinition] = []
-        self.mesh_materials: list[GreasyMeshMaterialDefinition] = []
-        self.objects: list[GreasyObjectDefinition] = []
-        self.layers: list[GreasyLayerDefinition] = []
+        collection: Collection,
+        frame_range: tuple[int, int],
+        texture_data: GreasyOpaqueBuffer,
+        frames: GreasyArray[GreasySized[GreasyFrame]],
+    ) -> None:
         self.frame_time = 1.0 / (
             context.scene.render.fps / context.scene.render.fps_base
         )
-        frames = {}
-        self.textures = GreasyOpaqueBuffer()
+        self.gradients: GreasyArray[GreasySized[GreasyGradient]] = GreasyArray()
+        self.textures: GreasyArray[GreasySized[GreasyTextureDefinition]] = GreasyArray()
+        self.mesh_materials: GreasyArray[GreasySized[GreasyMeshMaterialDefinition]] = (
+            GreasyArray()
+        )
+        self.stroke_materials: GreasyArray[
+            GreasySized[GreasyStrokeMaterialDefinition]
+        ] = GreasyArray()
+        self.objects: GreasyArray[GreasySized[GreasyObjectDefinition]] = GreasyArray()
+        self.layers: GreasyArray[GreasySized[GreasyLayerDefinition]] = GreasyArray()
+        self.buffer_strides = GreasySized(GreasyBufferStrides())
+
         for obj in collection.all_objects:
             assert obj is not None
             if obj.type != "GREASEPENCIL":
                 continue
             assert isinstance(obj.data, GreasePencil)
-            grease_pencil_data: GreasePencil = obj.data
-            # Add materials
-            for material_slot in obj.material_slots:
-                if material_slot.material is None:
-                    continue
-                mat = material_slot.material
-                mesh_material: GreasyMeshMaterialDefinition | None = None
-                for m in self.mesh_materials:
-                    if m.name == mat.name:
-                        mesh_material = m
-                        break
-                if mesh_material == None:
-                    mesh_material = GreasyMeshMaterialDefinition(mat)
-                    self.mesh_materials.append(mesh_material)
-                stroke_material: None | GreasyStrokeMaterialDefinition = None
-                for m in self.stroke_materials:
-                    if m.name == mat.name:
-                        stroke_material = m
-                        break
-                if stroke_material == None:
-                    stroke_material = GreasyStrokeMaterialDefinition(mat)
-                    self.stroke_materials.append(stroke_material)
             greasy_object = GreasyObjectDefinition(
-                obj.name,
-                grease_pencil_data.layers,
                 context,
                 obj,
+                obj.data,
+                texture_data,
+                self.textures,
+                self.gradients,
+                self.stroke_materials,
+                self.mesh_materials,
                 self.objects,
                 self.layers,
                 frames,
+                frame_range,
             )
-
             self.objects.append(greasy_object)
 
-        def get_frame_key(item: GreasyFrame):
-            return item.frame_number
+    def encode_data(self) -> bytes:
+        return bytes().join(
+            [
+                self.gradients.encode_data(),
+                self.textures.encode_data(),
+                self.mesh_materials.encode_data(),
+                self.stroke_materials.encode_data(),
+                self.objects.encode_data(),
+                self.layers.encode_data(),
+                self.buffer_strides.encode_data(),
+            ]
+        )
 
-        self.frames = sorted(frames, key=get_frame_key)
+    def get_byte_size(self) -> int:
+        return (
+            self.gradients.get_byte_size()
+            + self.textures.get_byte_size()
+            + self.mesh_materials.get_byte_size()
+            + self.stroke_materials.get_byte_size()
+            + self.objects.get_byte_size()
+            + self.layers.get_byte_size()
+            + self.buffer_strides.get_byte_size()
+        )
+
+
+class GreasyFile(GreasyEncodable):
+    def __init__(
+        self,
+        collection: Collection,
+        frame_range: tuple[int, int],
+        context: Context,
+    ):
+        self.frames: GreasyArray[GreasySized[GreasyFrame]] = GreasyArray()
+        frames: set[int] = set()
+        # Always add frame 0
+        frames.add(0)
+        for o in collection.all_objects:
+            if o is None:
+                continue
+            if o.type != "GREASEPENCIL":
+                continue
+            assert isinstance(o.data, GreasePencil)
+            grease_pencil = o.data
+            for l in grease_pencil.layers:
+                for f in l.frames:
+                    if f.frame_number < frame_range[0]:
+                        continue
+                    if f.frame_number > frame_range[1]:
+                        break
+                    frame_number = f.frame_number - frame_range[0]
+                    frames.add(frame_number)
+        for f in sorted(frames):
+            self.frames.append(GreasySized(GreasyFrame(f)))
+        self.texture_data = GreasyOpaqueBuffer()
+        self.frontmatter = GreasyFrontmatter(
+            context, collection, frame_range, self.texture_data, self.frames
+        )
 
     def encode_data(self) -> bytes:
         # Magic string and version header
         major_version: bytes = struct.pack("<H", 0)
-        self.frame_time: bytes = struct.pack("<f", self.frame_time)
         buffer = bytes().join([b"GREASY", major_version])
-        # TODO: Append frame_time
-
-        # bpy.context.
-        # Front Matter
-        temp_buffer = []
-
-        def get_length(lst: list) -> bytes:
-            return struct.pack("<I", len(lst))
-
-        temp_buffer.append(get_length(self.mesh_materials))
-        for o in self.mesh_materials:
-            temp_buffer.append(o.encode_data())
-        buffer = buffer.join(temp_buffer)
-        temp_buffer = [get_length(self.stroke_materials)]
-
-        for o in self.stroke_materials:
-            temp_buffer.append(o.encode_data())
-        buffer = buffer.join(temp_buffer)
-
-        temp_buffer = [get_length(self.objects)]
-        for o in self.objects:
-            temp_buffer.append(o.encode_data())
-        buffer = buffer.join(temp_buffer)
-
-        # Textures
-        buffer = buffer.join([self.textures.encode_data()])
-
-        # Frames
-        temp_buffer = []
-        for o in self.frames:
-            temp_buffer.append(o.encode_data())
-        buffer = buffer.join(temp_buffer)
-
-        return buffer
+        return buffer.join(
+            [
+                self.frontmatter.encode_data(),
+                self.texture_data.encode_data(),
+                self.frames.encode_data(),
+            ]
+        )

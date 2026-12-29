@@ -871,6 +871,7 @@ class GreasyStrokeMaterialDefinition(GreasySized):
         self.randomize_color_saturation = GreasyF32(0)
         self.randomize_color_value = GreasyF32(0)
         self.noise_scale = GreasyF32(0)
+        self.noise_seed = GreasyI32(0)
         if grease_pencil_material.use_randomization:
             self.randomize_size = GreasyF32(grease_pencil_material.random_size_factor)
             self.randomize_strength = GreasyF32(
@@ -889,7 +890,7 @@ class GreasyStrokeMaterialDefinition(GreasySized):
                 grease_pencil_material.random_value_factor
             )
             self.noise_scale = GreasyF32(grease_pencil_material.random_noise_scale)
-            self.noise_seed = GreasyF32(grease_pencil_material.random_noise_seed)
+            self.noise_seed = GreasyI32(grease_pencil_material.random_noise_seed)
 
     def encode_data(self) -> bytes:
         return bytes().join(
@@ -1024,7 +1025,6 @@ class GreasyFrame(GreasySizable):
             geo, temp_obj = get_evaluated_geometry(
                 frame.frame_number, obj, layer_index, context
             )
-            print("GOT GEO")
             drawing = frame.drawing
             # TODO: Add layer data to buffers
         finally:
@@ -1264,7 +1264,6 @@ class GreasyObjectDefinition(GreasySized):
             self.stroke_depth_order = GreasyU8(STROKE_DEPTH_ORDER["ORDER_2D_LAYERS"])
         elif data.stroke_depth_order == "3D":
             self.stroke_depth_order = GreasyU8(STROKE_DEPTH_ORDER["ORDER_3D_LOCATION"])
-        self.layer_map = {}
         for layer in data.layers:
             greasy_layers.append(
                 GreasySized(
@@ -1308,10 +1307,13 @@ class GreasyObjectDefinition(GreasySized):
             def find_layer_index(item: GreasySized[GreasyLayerDefinition]) -> bool:
                 v = item.get_value()
                 return (
-                    v.object_index == self.object_index and v.name.value == layer.name
+                    v.object_index.value == self.object_index
+                    and v.name.value == layer.name
                 )
 
             layer_index = find_index(greasy_layers, find_layer_index)
+            assert layer_index > 0
+
             frames = layer.frames
             if frames == None or len(frames) == 0:
                 continue
@@ -1322,12 +1324,13 @@ class GreasyObjectDefinition(GreasySized):
             ):
                 current_greasy_frame = greasy_frames[next_frame]
                 current_greasy_frame_number = (
-                    current_greasy_frame.get_value().frame_number
+                    current_greasy_frame.get_value().frame_number.value
                 )
                 current_frame = frames[layer_frame_index]
-                current_frame_number = current_frame.frame_number - frame_range[0]
+                current_frame_number = current_frame.frame_number
                 if current_frame_number > frame_range[1]:
                     break
+                current_frame_number = current_frame.frame_number - frame_range[0]
                 if current_frame_number == current_greasy_frame_number:
                     current_greasy_frame.get_value().add_layer(
                         context,

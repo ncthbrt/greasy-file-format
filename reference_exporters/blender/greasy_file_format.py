@@ -1,25 +1,15 @@
 from abc import ABC, abstractmethod
-from csv import Error
-from itertools import repeat
-from math import ceil, e
 from typing import (
-    Any,
     Generic,
-    Iterable,
     Iterator,
     Literal,
     Self,
-    Sequence,
     TypeVar,
     Callable,
-    Union,
-    final,
 )
-from xmlrpc.client import Boolean
 import bpy
 import struct
 from bpy.types import (
-    CurveSlice,
     Image,
     MaterialGPencilStyle,
     Modifier,
@@ -27,8 +17,6 @@ from bpy.types import (
     Context,
     GreasePencilFrame,
     GreasePencilLayer,
-    GreasePencilv3Layers,
-    IDMaterials,
     Collection,
     Material,
     Object,
@@ -36,6 +24,12 @@ from bpy.types import (
     GeometrySet,
 )
 from .blend_loader import load_grease_pencil_to_mesh_node_tree
+
+
+class Error(Exception):
+    def __init__(self, message: str) -> None:
+        self.message = message
+
 
 GRADIENT_TYPE = {"LINEAR": 0, "RADIAL": 1}
 GRADIENT_COLOR_MODE = {"RGB": 0, "HSV": 1, "HSL": 2}

@@ -6,7 +6,9 @@ from typing import (
     Self,
     TypeVar,
     Callable,
+    final,
 )
+import bmesh
 import bpy
 import struct
 from bpy.types import (
@@ -1009,6 +1011,7 @@ class GreasyFrame(GreasySizable):
         self.frame_number = GreasyU32(frame_number)
         self.layers: GreasyArray[GreasySized[GreasyFrameLayer]] = GreasyArray()
         self.buffers = GreasyBuffers()
+        self.current_mesh_index = 0
         self.current_mesh_triangle_index = 0
         self.current_mesh_point_index = 0
         self.current_stroke_index = 0
@@ -1070,17 +1073,122 @@ class GreasyFrame(GreasySizable):
             assert stroke_fill_references is not None
             strokes = stroke_fill_references[strokes_index].curves
             stroke_count = 0
-            stroke_point_count = 0
             if strokes is not None:
-                stroke_count = len(strokes.curves)
-                # TODO: This isn't right. Need to take into account additional points for
-                # non-poly curves
                 stroke_point_count = len(strokes.points)
-            print(f"stroke_count: {stroke_count}")
+                stroke_count = len(strokes.curves)
+                stroke_attributes = strokes.attributes
+                for s in strokes.curves:
+                    point_start_index = self.current_stroke_point_index
+                    curve_type = CURVE_TYPE["POLY"]
+                    cyclic = False
+                    material_index = 0
+                    softness = 0
+                    start_cap = False
+                    end_cap = False
+                    init_time = 0
+                    aspect_ratio = 1
+                    u_scale = 1
+                    tint_color = (1, 1, 1, 1)
+                    if "curve_type" in stroke_attributes:
+                        curve_type_attribute = stroke_attributes["curve_type"]
+                        curve_type = curve_type_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "cyclic" in stroke_attributes:
+                        cyclic_attribute = stroke_attributes["cyclic"]
+                        cyclic = cyclic_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "material_index" in stroke_attributes:
+                        material_index_attribute = stroke_attributes["material_index"]
+                        material_index = material_index_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "softness" in stroke_attributes:
+                        softness_attribute = stroke_attributes["softness"]
+                        softness = softness_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "start_cap" in stroke_attributes:
+                        start_cap_attribute = stroke_attributes["start_cap"]
+                        start_cap = 0 == material_index_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "end_cap" in stroke_attributes:
+                        end_cap_attribute = stroke_attributes["end_cap"]
+                        end_cap = 0 == end_cap_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "aspect_ratio" in stroke_attributes:
+                        aspect_ratio_attribute = stroke_attributes["aspect_ratio"]
+                        aspect_ratio = aspect_ratio_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "init_time" in stroke_attributes:
+                        init_time_attribute = stroke_attributes["init_time"]
+                        init_time = init_time_attribute.data.items()[s.index][1].value  # type: ignore
+                    if "tint_color" in stroke_attributes:
+                        tint_color_attribute = stroke_attributes["tint_color"]
+                        tint_color = tint_color_attribute.data.items()[s.index][1].color  # type: ignore
+                    if "u_scale" in stroke_attributes:
+                        u_scale_attribute = stroke_attributes["u_scale"]
+                        u_scale = u_scale_attribute.data.items()[s.index][1].value  # type: ignore
+
+                    for p in s.points:
+                        opacity = 1
+                        rotation = 0
+                        radius = 0
+                        factor = 0
+                        rotation = 0
+                        old_index = p.index
+                        vertex_color = (1, 1, 1, 1)
+                        length = 0
+                        if "opacity" in stroke_attributes:
+                            opacity_attribute = stroke_attributes["opacity"]
+                            opacity = opacity_attribute.data.items()[p.index][1].value  # type: ignore
+                        if "radius" in stroke_attributes:
+                            radius_attribute = stroke_attributes["radius"]
+                            radius = radius_attribute.data.items()[p.index][1].value  # type: ignore
+                        if "old_index" in stroke_attributes:
+                            old_index_attribute = stroke_attributes["old_index"]
+                            old_index = old_index_attribute.data.items()[p.index][1].value  # type: ignore
+                        if "rotation" in stroke_attributes:
+                            rotation_attribute = stroke_attributes["rotation"]
+                            rotation = rotation_attribute.data.items()[p.index][1].value  # type: ignore
+                        if "factor" in stroke_attributes:
+                            factor_attribute = stroke_attributes["factor"]
+                            factor = factor_attribute.data.items()[p.index][1].value  # type: ignore
+                        if "length" in stroke_attributes:
+                            length_attribute = stroke_attributes["length"]
+                            length = length_attribute.data.items()[p.index][1].value  # type: ignore
+                        if "vertex_color" in stroke_attributes:
+                            vertex_color_attribute = stroke_attributes["vertex_color"]
+                            vertex_color = vertex_color_attribute.data.items()[p.index][1].color  # type: ignore
+                        greasy_point_attributes = GreasyStrokePointAttributes(
+                            opacity,
+                            rotation,
+                            radius,
+                            factor,
+                            length,
+                            old_index,
+                            vertex_color,
+                        )
+                        self.buffers.stroke_point_attributes.append(
+                            greasy_point_attributes
+                        )
+                        # TODO: Add curve tangents to positions
+                        self.buffers.stroke_positions.append(
+                            GreasyVec4(
+                                4, (p.position[0], p.position[1], p.position[2], 0)
+                            )
+                        )
+                        self.current_stroke_point_index += 1
+                    self.buffers.strokes.append(
+                        GreasyStrokeAttributes(
+                            curve_type,
+                            start_cap,
+                            end_cap,
+                            cyclic,
+                            softness,
+                            u_scale,
+                            aspect_ratio,
+                            init_time,
+                            material_index,
+                            point_start_index,
+                            stroke_point_count,
+                        )
+                    )
+                    self.current_stroke_index += 1
+                stroke_point_count = len(strokes.points)
             fills = stroke_fill_references[fills_index]
             fills_pointcloud = fills.instances_pointcloud()
             fills_references = fills.instance_references()
-            print(f"F {fills_pointcloud} {fills.instance_references()}")
             mesh_count = 0
             mesh_triangle_count = 0
             mesh_point_count = 0
@@ -1110,26 +1218,67 @@ class GreasyFrame(GreasySizable):
                     uv_translation = (0, 0)
                     uv_scale = (1, 1)
                     uv_rotation = 0.0
+                    point_start_index = self.current_mesh_point_index
                     triangle_start_index = self.current_mesh_triangle_index
                     triangle_count = 0
-                    if fill_spline.attributes["fill_opacity"] is not None:
+                    stroke_time = 0
+                    if "fill_opacity" in fill_spline.attributes:
                         fill_opacity = fill_spline.attributes["fill_opacity"].data.items()[0][1].value  # type: ignore
-                    if fill_spline.attributes["uv_translation"] is not None:
+                    if "uv_translation" in fill_spline.attributes:
                         uv_translation = fill_spline.attributes["uv_translation"].data.items()[0][1].vector  # type: ignore
-                    if fill_spline.attributes["uv_scale"] is not None:
+                    if "uv_scale" in fill_spline.attributes:
                         uv_scale = fill_spline.attributes["uv_scale"].data.items()[0][1].vector  # type: ignore
-                    if fill_spline.attributes["fill_color"] is not None:
+                    if "fill_color" in fill_spline.attributes:
                         fill_color = fill_spline.attributes["fill_color"].data.items()[0][1].color  # type: ignore
-                    if fill_spline.attributes["uv_rotation"] is not None:
+                    if "uv_rotation" in fill_spline.attributes:
                         uv_rotation = fill_spline.attributes["uv_rotation"].data.items()[0][1].value  # type: ignore
-                    for v in enumerate(fill_mesh.vertices):
+                    if "init_time" in fill_spline.attributes:
+                        stroke_time = fill_spline.attributes["init_time"].data.items()[0][1].value  # type: ignore
+                    for v in fill_mesh.vertices:
                         index = v.index
+                        normal = v.normal
+                        position = v.co
+                        uv_position = uv_map_attribute.data.items()[index][1].vector  # type: ignore
+                        vertex_attrs = GreasyMeshVertexAttributes(
+                            uv_position, (normal[0], normal[1], normal[2])
+                        )
+                        self.buffers.mesh_vertex_attributes.append(vertex_attrs)
+                        self.buffers.mesh_vertex_positions.append(
+                            GreasyVec4(4, (position[0], position[1], position[2], 0))
+                        )
+                        self.current_mesh_point_index += 1
+                    fill_bmesh = bmesh.new()
+                    try:
+                        fill_bmesh.from_mesh(fill_mesh)
+                        fill_bmesh.faces.ensure_lookup_table()
+                        for f in fill_bmesh.faces:
+                            for v in f.verts:
+                                self.buffers.mesh_triangle_indices.append(
+                                    GreasyU32(v.index + point_start_index)
+                                )
+                            self.current_mesh_triangle_index += 1
+                        self.current_mesh_index += 1
+                    finally:
+                        fill_bmesh.free()
 
+                    material = fill_mesh.materials[material_index]
+
+                    def matches_material(
+                        item: GreasySized[GreasyMeshMaterialDefinition],
+                    ) -> bool:
+                        if material == None:
+                            return False
+                        return item.get_value().name.value == material.name
+
+                    material_index = max(
+                        find_index(mesh_materials, matches_material), 0
+                    )
                     self.buffers.meshes.append(
                         GreasyMeshAttributes(
                             uv_translation,
                             uv_scale,
                             uv_rotation,
+                            stroke_time,
                             fill_color,
                             fill_opacity,
                             material_index,
@@ -1187,6 +1336,7 @@ class GreasyStrokeAttributes(GreasySizable):
         softness: float,
         u_scale: float,
         aspect_ratio: float,
+        stroke_time: float,
         material_index: int,
         point_start_index: int,
         point_count: int,
@@ -1198,6 +1348,7 @@ class GreasyStrokeAttributes(GreasySizable):
         self.flags[1] = end_cap
         self.flags[2] = cyclic
         self.softness = GreasyF32(softness)
+        self.stroke_time = GreasyF32(stroke_time)
         self.u_scale = GreasyF16(u_scale)
         self.aspect_ratio = GreasyF16(aspect_ratio)
         self.material_index = GreasyU32(material_index)
@@ -1211,6 +1362,7 @@ class GreasyStrokeAttributes(GreasySizable):
             + self.softness.get_byte_size()
             + self.u_scale.get_byte_size()
             + self.aspect_ratio.get_byte_size()
+            + self.stroke_time.get_byte_size()
             + self.material_index.get_byte_size()
             + self.point_start_index.get_byte_size()
             + self.point_count.get_byte_size()
@@ -1224,6 +1376,7 @@ class GreasyStrokeAttributes(GreasySizable):
                 self.softness.encode_data(),
                 self.u_scale.encode_data(),
                 self.aspect_ratio.encode_data(),
+                self.stroke_time.encode_data(),
                 self.material_index.encode_data(),
                 self.point_start_index.encode_data(),
                 self.point_count.encode_data(),
@@ -1282,6 +1435,7 @@ class GreasyMeshAttributes(GreasySizable):
         uv_translation: tuple[float, float],
         uv_scale: tuple[float, float],
         uv_rotation: float,
+        stroke_time: float,
         fill_color: tuple[float, float, float, float],
         fill_opacity: float,
         material_index: int,
@@ -1291,7 +1445,8 @@ class GreasyMeshAttributes(GreasySizable):
         super().__init__()
         self.uv_translation = GreasyVec2(2, uv_translation)
         self.uv_scale = GreasyVec2(2, uv_scale)
-        self.uv_rotation = GreasyF32(uv_rotation)
+        self.stroke_time = GreasyF16(stroke_time)
+        self.uv_rotation = GreasyF16(uv_rotation)
         self.fill_color = GreasyByteColor(fill_color)
         self.fill_opacity = GreasyF32(fill_opacity)
         self.material_index = GreasyU32(material_index)
@@ -1302,6 +1457,8 @@ class GreasyMeshAttributes(GreasySizable):
         return (
             self.uv_translation.get_byte_size()
             + self.uv_scale.get_byte_size()
+            + self.uv_rotation.get_byte_size()
+            + self.stroke_time.get_byte_size()
             + self.fill_color.get_byte_size()
             + self.fill_opacity.get_byte_size()
             + self.material_index.get_byte_size()
@@ -1314,6 +1471,8 @@ class GreasyMeshAttributes(GreasySizable):
             [
                 self.uv_translation.encode_data(),
                 self.uv_scale.encode_data(),
+                self.uv_rotation.encode_data(),
+                self.stroke_time.encode_data(),
                 self.fill_color.encode_data(),
                 self.fill_opacity.encode_data(),
                 self.material_index.encode_data(),

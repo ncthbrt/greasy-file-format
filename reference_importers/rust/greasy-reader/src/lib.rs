@@ -9,7 +9,7 @@ pub enum Error {
     UnsupportedVersion { major_version: i32 },
     UnexpectedEof,
     MalformedString,
-    EnumValueOutOfRange(u8)
+    EnumValueOutOfRange(u8),
 }
 
 macro_rules! enum_u8 {
@@ -33,10 +33,6 @@ macro_rules! enum_u8 {
         }
     )
 }
-
-
-
-
 
 #[derive(Debug, Clone, Copy)]
 pub struct GreasyHeader {
@@ -64,13 +60,6 @@ impl Decoder<GreasyHeader> for GreasyHeader {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Frontmatter {
-    frame_time: f32,
-    gradients: Vec<Gradient>,
-    textures: Vec<TextureDefinition>
-}
-
 impl Decoder<u16> for u16 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<u16, Error> {
         let mut bytes = [0u8; 2];
@@ -95,7 +84,7 @@ impl Decoder<f32> for f32 {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Vec2F32 {
     pub x: f32,
     pub y: f32,
@@ -110,7 +99,7 @@ impl Decoder<Vec2F32> for Vec2F32 {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Vec3F32 {
     pub x: f32,
     pub y: f32,
@@ -127,6 +116,7 @@ impl Decoder<Vec3F32> for Vec3F32 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Vec4F32 {
     pub x: f32,
     pub y: f32,
@@ -151,10 +141,9 @@ pub struct GreasySized<Value: Decoder<Value>> {
     pub value: Value,
 }
 
-
 impl<V: Decoder<V>> Decoder<GreasySized<V>> for GreasySized<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasySized<V>, Error> {
-        let size: usize = u32::try_read_value(reader)?.try_into().unwrap();
+        let size: usize = u32::try_read_value(reader)? as usize;
         let mut sub_buffer = Vec::with_capacity(size);
         let read = reader.read(&mut sub_buffer)?;
         if read < size.into() {
@@ -174,7 +163,7 @@ impl<V: Decoder<V>> Decoder<V> for GreasySized<V> {
 
 impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec<V>, Error> {
-        let count: usize = u32::try_read_value(reader)?.try_into().unwrap();
+        let count: usize = u32::try_read_value(reader)? as usize;
         let mut values = Vec::with_capacity(count);
         for _ in 0..count {
             values.push(V::try_read_value(reader)?);
@@ -185,7 +174,7 @@ impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<V> {
 
 impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<GreasySized<V>> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec<V>, Error> {
-        let count: usize = u32::try_read_value(reader)?.try_into().unwrap();
+        let count: usize = u32::try_read_value(reader)? as usize;
         let mut values = Vec::with_capacity(count);
         for _ in 0..count {
             values.push(GreasySized::try_read_value(reader)?);
@@ -196,7 +185,7 @@ impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<GreasySized<V>> {
 
 impl Decoder<String> for String {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<String, Error> {
-        let size: usize = u32::try_read_value(reader)?.try_into().unwrap();
+        let size: usize = u32::try_read_value(reader)? as usize;
         let mut buf = Vec::with_capacity(size);
         reader.read_exact(&mut buf)?;
         match String::from_utf8(buf.into()) {
@@ -206,18 +195,17 @@ impl Decoder<String> for String {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq)]
-pub struct Color {
+pub struct ColorF32 {
     pub r: f32,
     pub g: f32,
     pub b: f32,
     pub a: f32,
 }
 
-impl Decoder<Color> for Color {
-    fn try_read_value<R: Read>(reader: &mut R) -> Result<Color, Error> {
-        return Ok(Color {
+impl Decoder<ColorF32> for ColorF32 {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<ColorF32, Error> {
+        return Ok(ColorF32 {
             r: f32::try_read_value(reader)?,
             g: f32::try_read_value(reader)?,
             b: f32::try_read_value(reader)?,
@@ -252,7 +240,14 @@ impl Decoder<ByteColor> for ByteColor {
     }
 }
 
-pub struct U8Bitfield(pub u8);
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq)]
+pub(crate) struct U8Bitfield(u8);
+
+impl U8Bitfield {
+    fn get(&self, i: u8) -> bool {
+        return self.0 & (1u8 << i) != 0;
+    }
+}
 
 impl Decoder<U8Bitfield> for U8Bitfield {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<U8Bitfield, Error> {
@@ -266,21 +261,11 @@ impl From<U8Bitfield> for Vec<bool> {
     }
 }
 
-impl Decoder<Frontmatter> for Frontmatter {
-    fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
-        Ok(Frontmatter {
-            frame_time: f32::try_read_value(reader)?,
-            gradients: Vec::<GreasySized<Gradient>>::try_read_value(reader)?,
-            textures:  Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?,
-        })
-    }
-}
-
 pub struct OpaqueBuffer(pub Vec<u8>);
 
 impl Decoder<OpaqueBuffer> for OpaqueBuffer {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<OpaqueBuffer, Error> {
-        let size: usize = u32::try_read_value(reader)?.try_into().unwrap();
+        let size: usize = u32::try_read_value(reader)? as usize;
         let mut result = Vec::with_capacity(size);
         reader.read_exact(&mut result)?;
         Ok(OpaqueBuffer(result))
@@ -290,7 +275,6 @@ impl Decoder<OpaqueBuffer> for OpaqueBuffer {
 pub trait Decoder<Value> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Value, Error>;
 }
-
 
 impl From<bytemuck::PodCastError> for Error {
     fn from(value: bytemuck::PodCastError) -> Self {
@@ -310,9 +294,6 @@ enum_u8! {
         Radial = 1u8,
     }
 }
-
-
-
 
 enum_u8! {
     pub enum GradientColorMode {
@@ -338,7 +319,7 @@ enum_u8! {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GradientStop {
-    pub color: Color,
+    pub color: ColorF32,
     pub alpha: f32,
     pub position: f32,
 }
@@ -346,7 +327,7 @@ pub struct GradientStop {
 impl Decoder<GradientStop> for GradientStop {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GradientStop, Error> {
         Ok(GradientStop {
-            color: Color::try_read_value(reader)?,
+            color: ColorF32::try_read_value(reader)?,
             alpha: f32::try_read_value(reader)?,
             position: f32::try_read_value(reader)?,
         })
@@ -399,6 +380,313 @@ impl Decoder<TextureDefinition> for TextureDefinition {
             name: String::try_read_value(reader)?,
             texture_format: u8::try_read_value(reader)?.try_into()?,
             texture_size: u32::try_read_value(reader)?,
+        })
+    }
+}
+
+enum_u8! {
+    pub enum FillStyle {
+        Solid = 0u8,
+        Gradient = 1u8,
+        Texture = 2u8,
+        Custom = 3u8,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeshMaterialFlags {
+    pub holdout: bool,
+    pub clip_image: bool,
+}
+
+impl From<U8Bitfield> for MeshMaterialFlags {
+    fn from(value: U8Bitfield) -> Self {
+        MeshMaterialFlags {
+            holdout: value.get(0),
+            clip_image: value.get(1),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshMaterial {
+    pub name: String,
+    pub fill_style: FillStyle,
+    pub flags: MeshMaterialFlags,
+    pub fill_index: u32,
+    pub base_color: ColorF32,
+    pub blend: f32,
+    pub offset: Vec2F32,
+    pub rotation: f32,
+    pub scale: Vec2F32,
+}
+
+impl Decoder<MeshMaterial> for MeshMaterial {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<MeshMaterial, Error> {
+        Ok(MeshMaterial {
+            name: String::try_read_value(reader)?,
+            fill_style: u8::try_read_value(reader)?.try_into()?,
+            flags: U8Bitfield::try_read_value(reader)?.into(),
+            fill_index: u32::try_read_value(reader)?,
+            base_color: ColorF32::try_read_value(reader)?,
+            blend: f32::try_read_value(reader)?,
+            offset: Vec2F32::try_read_value(reader)?,
+            rotation: f32::try_read_value(reader)?,
+            scale: Vec2F32::try_read_value(reader)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StrokeMaterialFlags {
+    pub holdout: bool,
+    pub self_overlap: bool,
+}
+
+impl From<U8Bitfield> for StrokeMaterialFlags {
+    fn from(value: U8Bitfield) -> Self {
+        StrokeMaterialFlags {
+            holdout: value.get(0),
+            self_overlap: value.get(1),
+        }
+    }
+}
+
+enum_u8! {
+    pub enum LineType {
+        Line = 0u8,
+        Dots = 1u8,
+        Squares = 2u8,
+    }
+}
+
+enum_u8! {
+    pub enum LineStyle {
+        Solid = 0u8,
+        Texture = 1u8,
+    }
+}
+
+enum_u8! {
+    pub enum LinePlacement {
+        Count = 0u8,
+        Radius = 1u8,
+        Density = 2u8,
+    }
+}
+
+enum_u8! {
+    pub enum LineAlignment {
+        Path = 0,
+        Object = 1,
+        Fixed = 2,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StrokeMaterial {
+    pub name: String,
+    pub line_type: LineType,
+    pub line_style: LineStyle,
+    pub placement: LinePlacement,
+    pub alignment: LineAlignment,
+    pub flags: StrokeMaterialFlags,
+    pub base_color: ColorF32,
+    pub placement_parameter: f32,
+    pub rotation: f32,
+    pub randomize_size: f32,
+    pub randomize_strength: f32,
+    pub randomize_rotation: f32,
+    pub randomize_color_hue: f32,
+    pub randomize_color_saturation: f32,
+    pub randomize_color_value: f32,
+    pub noise_scale: f32,
+    pub texture_index: u32,
+}
+
+impl Decoder<StrokeMaterial> for StrokeMaterial {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<StrokeMaterial, Error> {
+        Ok(StrokeMaterial {
+            name: String::try_read_value(reader)?,
+            line_type: u8::try_read_value(reader)?.try_into()?,
+            line_style: u8::try_read_value(reader)?.try_into()?,
+            placement: u8::try_read_value(reader)?.try_into()?,
+            alignment: u8::try_read_value(reader)?.try_into()?,
+            flags: U8Bitfield::try_read_value(reader)?.into(),
+            base_color: ColorF32::try_read_value(reader)?,
+            placement_parameter: f32::try_read_value(reader)?,
+            rotation: f32::try_read_value(reader)?,
+            randomize_size: f32::try_read_value(reader)?,
+            randomize_strength: f32::try_read_value(reader)?,
+            randomize_rotation: f32::try_read_value(reader)?,
+            randomize_color_hue: f32::try_read_value(reader)?,
+            randomize_color_saturation: f32::try_read_value(reader)?,
+            randomize_color_value: f32::try_read_value(reader)?,
+            noise_scale: f32::try_read_value(reader)?,
+            texture_index: u32::try_read_value(reader)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ObjectDefinitionFlags {
+    pub enable_lights: bool,
+}
+
+impl From<U8Bitfield> for ObjectDefinitionFlags {
+    fn from(value: U8Bitfield) -> Self {
+        ObjectDefinitionFlags {
+            enable_lights: value.get(0),
+        }
+    }
+}
+
+enum_u8! {
+    pub enum StrokeDepthOrder {
+        Order2DLayers = 0,
+        Order3DLocation = 1,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObjectDefinition {
+    pub name: String,
+    pub flags: ObjectDefinitionFlags,
+    pub stroke_depth_order: StrokeDepthOrder,
+}
+
+impl Decoder<ObjectDefinition> for ObjectDefinition {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<ObjectDefinition, Error> {
+        Ok(ObjectDefinition {
+            name: String::try_read_value(reader)?,
+            flags: U8Bitfield::try_read_value(reader)?.into(),
+            stroke_depth_order: u8::try_read_value(reader)?.try_into()?,
+        })
+    }
+}
+
+enum_u8! {
+    pub enum BlendMode {
+        Regular = 0u8,
+        HardLight = 1u8,
+        Add = 2u8,
+        Subtract = 3u8,
+        Multiply = 4u8,
+        Divide = 5u8,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayerMaskFlags {
+    invert: bool,
+}
+
+impl From<U8Bitfield> for LayerMaskFlags {
+    fn from(value: U8Bitfield) -> Self {
+        LayerMaskFlags {
+            invert: value.get(0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerMask {
+    pub layer_index: u32,
+    pub flags: LayerMaskFlags,
+}
+
+impl Decoder<LayerMask> for LayerMask {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<LayerMask, Error> {
+        Ok(LayerMask {
+            layer_index: u32::try_read_value(reader)?,
+            flags: U8Bitfield::try_read_value(reader)?.into(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerDefinition {
+    pub name: String,
+    pub object_index: u32,
+    pub blend_mode: BlendMode,
+    pub flags: u8,
+    pub opacity: f32,
+    pub translation: Vec3F32,
+    pub rotation_euler: Vec3F32,
+    pub scale: Vec3F32,
+    pub tint_color: ColorF32,
+    pub tint_factor: f32,
+    pub radius_offset: f32,
+    pub masks: Vec<LayerMask>,
+}
+
+impl Decoder<LayerDefinition> for LayerDefinition {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<LayerDefinition, Error> {
+        Ok(LayerDefinition {
+            name: String::try_read_value(reader)?,
+            object_index: u32::try_read_value(reader)?,
+            blend_mode: u8::try_read_value(reader)?.try_into()?,
+            flags: u8::try_read_value(reader)?,
+            opacity: f32::try_read_value(reader)?,
+            translation: Vec3F32::try_read_value(reader)?,
+            rotation_euler: Vec3F32::try_read_value(reader)?,
+            scale: Vec3F32::try_read_value(reader)?,
+            tint_color: ColorF32::try_read_value(reader)?,
+            tint_factor: f32::try_read_value(reader)?,
+            radius_offset: f32::try_read_value(reader)?,
+            masks: Vec::<GreasySized<LayerMask>>::try_read_value(reader)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BufferStrides {
+    strokes: u32,
+    stroke_positions: u32,
+    stroke_point_attributes: u32,
+    meshes: u32,
+    mesh_triangle_indices: u32,
+    mesh_vertex_positions: u32,
+    mesh_vertex_attributes: u32,
+}
+
+impl Decoder<BufferStrides> for BufferStrides {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<BufferStrides, Error> {
+        Ok(BufferStrides {
+            strokes: u32::try_read_value(reader)?,
+            stroke_positions: u32::try_read_value(reader)?,
+            stroke_point_attributes: u32::try_read_value(reader)?,
+            meshes: u32::try_read_value(reader)?,
+            mesh_triangle_indices: u32::try_read_value(reader)?,
+            mesh_vertex_positions: u32::try_read_value(reader)?,
+            mesh_vertex_attributes: u32::try_read_value(reader)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frontmatter {
+    pub frame_time: f32,
+    pub gradients: Vec<Gradient>,
+    pub textures: Vec<TextureDefinition>,
+    pub mesh_materials: Vec<MeshMaterial>,
+    pub stroke_materials: Vec<StrokeMaterial>,
+    pub objects: Vec<ObjectDefinition>,
+    pub layers: Vec<LayerDefinition>,
+    pub buffer_strides: BufferStrides,
+}
+
+impl Decoder<Frontmatter> for Frontmatter {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
+        Ok(Frontmatter {
+            frame_time: f32::try_read_value(reader)?,
+            gradients: Vec::<GreasySized<Gradient>>::try_read_value(reader)?,
+            textures: Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?,
+            mesh_materials: Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?,
+            stroke_materials: Vec::<GreasySized<StrokeMaterial>>::try_read_value(reader)?,
+            objects: Vec::<GreasySized<ObjectDefinition>>::try_read_value(reader)?,
+            layers: Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?,
+            buffer_strides: GreasySized::<BufferStrides>::try_read_value(reader)?,
         })
     }
 }

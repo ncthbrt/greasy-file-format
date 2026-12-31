@@ -43,7 +43,7 @@ pub struct GreasyHeader {
     pub major_version: i32,
 }
 
-impl ValueReader<GreasyHeader> for GreasyHeader {
+impl Decoder<GreasyHeader> for GreasyHeader {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasyHeader, Error> {
         let mut buf = [0u8; 6];
         reader.read_exact(&mut buf)?;
@@ -71,7 +71,7 @@ pub struct Frontmatter {
     textures: Vec<TextureDefinition>
 }
 
-impl ValueReader<u16> for u16 {
+impl Decoder<u16> for u16 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<u16, Error> {
         let mut bytes = [0u8; 2];
         reader.read_exact(&mut bytes)?;
@@ -79,7 +79,7 @@ impl ValueReader<u16> for u16 {
     }
 }
 
-impl ValueReader<u32> for u32 {
+impl Decoder<u32> for u32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<u32, Error> {
         let mut bytes = [0u8; 4];
         reader.read_exact(&mut bytes)?;
@@ -87,7 +87,7 @@ impl ValueReader<u32> for u32 {
     }
 }
 
-impl ValueReader<f32> for f32 {
+impl Decoder<f32> for f32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<f32, Error> {
         let mut bytes = [0u8; 4];
         reader.read_exact(&mut bytes)?;
@@ -101,7 +101,7 @@ pub struct Vec2F32 {
     pub y: f32,
 }
 
-impl ValueReader<Vec2F32> for Vec2F32 {
+impl Decoder<Vec2F32> for Vec2F32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec2F32, Error> {
         return Ok(Vec2F32 {
             x: f32::try_read_value(reader)?,
@@ -117,7 +117,7 @@ pub struct Vec3F32 {
     pub z: f32,
 }
 
-impl ValueReader<Vec3F32> for Vec3F32 {
+impl Decoder<Vec3F32> for Vec3F32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec3F32, Error> {
         return Ok(Vec3F32 {
             x: f32::try_read_value(reader)?,
@@ -134,7 +134,7 @@ pub struct Vec4F32 {
     pub w: f32,
 }
 
-impl ValueReader<Vec4F32> for Vec4F32 {
+impl Decoder<Vec4F32> for Vec4F32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec4F32, Error> {
         return Ok(Vec4F32 {
             x: f32::try_read_value(reader)?,
@@ -146,13 +146,13 @@ impl ValueReader<Vec4F32> for Vec4F32 {
 }
 
 #[derive(Debug, Clone)]
-pub struct GreasySized<Value: ValueReader<Value>> {
+pub struct GreasySized<Value: Decoder<Value>> {
     pub size: usize,
     pub value: Value,
 }
 
 
-impl<V: ValueReader<V>> ValueReader<GreasySized<V>> for GreasySized<V> {
+impl<V: Decoder<V>> Decoder<GreasySized<V>> for GreasySized<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasySized<V>, Error> {
         let size: usize = u32::try_read_value(reader)?.try_into().unwrap();
         let mut sub_buffer = Vec::with_capacity(size);
@@ -165,14 +165,14 @@ impl<V: ValueReader<V>> ValueReader<GreasySized<V>> for GreasySized<V> {
     }
 }
 
-impl<V: ValueReader<V>> ValueReader<V> for GreasySized<V> {
+impl<V: Decoder<V>> Decoder<V> for GreasySized<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<V, Error> {
         let result: GreasySized<V> = GreasySized::<V>::try_read_value(reader)?;
         Ok(result.value)
     }
 }
 
-impl<V: ValueReader<V>> ValueReader<Vec<V>> for Vec<V> {
+impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec<V>, Error> {
         let count: usize = u32::try_read_value(reader)?.try_into().unwrap();
         let mut values = Vec::with_capacity(count);
@@ -183,7 +183,7 @@ impl<V: ValueReader<V>> ValueReader<Vec<V>> for Vec<V> {
     }
 }
 
-impl<V: ValueReader<V>> ValueReader<Vec<V>> for Vec<GreasySized<V>> {
+impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<GreasySized<V>> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec<V>, Error> {
         let count: usize = u32::try_read_value(reader)?.try_into().unwrap();
         let mut values = Vec::with_capacity(count);
@@ -194,7 +194,7 @@ impl<V: ValueReader<V>> ValueReader<Vec<V>> for Vec<GreasySized<V>> {
     }
 }
 
-impl ValueReader<String> for String {
+impl Decoder<String> for String {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<String, Error> {
         let size: usize = u32::try_read_value(reader)?.try_into().unwrap();
         let mut buf = Vec::with_capacity(size);
@@ -215,7 +215,7 @@ pub struct Color {
     pub a: f32,
 }
 
-impl ValueReader<Color> for Color {
+impl Decoder<Color> for Color {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Color, Error> {
         return Ok(Color {
             r: f32::try_read_value(reader)?,
@@ -233,7 +233,7 @@ pub struct ByteColor {
     pub a: u8,
 }
 
-impl ValueReader<u8> for u8 {
+impl Decoder<u8> for u8 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<u8, Error> {
         let mut buf = [0u8; 1];
         reader.read_exact(&mut buf)?;
@@ -241,7 +241,7 @@ impl ValueReader<u8> for u8 {
     }
 }
 
-impl ValueReader<ByteColor> for ByteColor {
+impl Decoder<ByteColor> for ByteColor {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<ByteColor, Error> {
         return Ok(ByteColor {
             r: u8::try_read_value(reader)?,
@@ -254,7 +254,7 @@ impl ValueReader<ByteColor> for ByteColor {
 
 pub struct U8Bitfield(pub u8);
 
-impl ValueReader<U8Bitfield> for U8Bitfield {
+impl Decoder<U8Bitfield> for U8Bitfield {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<U8Bitfield, Error> {
         return Ok(U8Bitfield(u8::try_read_value(reader)?));
     }
@@ -266,7 +266,7 @@ impl From<U8Bitfield> for Vec<bool> {
     }
 }
 
-impl ValueReader<Frontmatter> for Frontmatter {
+impl Decoder<Frontmatter> for Frontmatter {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
         Ok(Frontmatter {
             frame_time: f32::try_read_value(reader)?,
@@ -278,7 +278,7 @@ impl ValueReader<Frontmatter> for Frontmatter {
 
 pub struct OpaqueBuffer(pub Vec<u8>);
 
-impl ValueReader<OpaqueBuffer> for OpaqueBuffer {
+impl Decoder<OpaqueBuffer> for OpaqueBuffer {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<OpaqueBuffer, Error> {
         let size: usize = u32::try_read_value(reader)?.try_into().unwrap();
         let mut result = Vec::with_capacity(size);
@@ -287,7 +287,7 @@ impl ValueReader<OpaqueBuffer> for OpaqueBuffer {
     }
 }
 
-pub trait ValueReader<Value> {
+pub trait Decoder<Value> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Value, Error>;
 }
 
@@ -343,7 +343,7 @@ pub struct GradientStop {
     pub position: f32,
 }
 
-impl ValueReader<GradientStop> for GradientStop {
+impl Decoder<GradientStop> for GradientStop {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GradientStop, Error> {
         Ok(GradientStop {
             color: Color::try_read_value(reader)?,
@@ -361,7 +361,7 @@ pub struct Gradient {
     pub stops: Vec<GradientStop>,
 }
 
-impl ValueReader<Gradient> for Gradient {
+impl Decoder<Gradient> for Gradient {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Gradient, Error> {
         Ok(Gradient {
             gradient_type: u8::try_read_value(reader)?.try_into()?,
@@ -393,7 +393,7 @@ pub struct TextureDefinition {
     pub texture_size: u32,
 }
 
-impl ValueReader<TextureDefinition> for TextureDefinition {
+impl Decoder<TextureDefinition> for TextureDefinition {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<TextureDefinition, Error> {
         Ok(TextureDefinition {
             name: String::try_read_value(reader)?,

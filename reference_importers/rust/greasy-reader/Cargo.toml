@@ -3,6 +3,11 @@ name = "greasy-reader"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+serde = ["dep:serde"]
+
 [dependencies]
 bytemuck = {version="1.25.2", features=["derive"]}
 flate2 = "1.2.0"
+serde = {version = "1.0.229", optional = true, features = ["derive"]}
+

@@ -1,6 +1,9 @@
 use std::io::Read;
 use std::vec::Vec;
+#[cfg(feature = "serde")]
+use serde::Serialize;
 
+#[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
     MalformedHeader,
@@ -19,6 +22,7 @@ macro_rules! enum_u8 {
     }) => (
         #[repr(u8)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[cfg_attr(feature = "serde", derive(Serialize))]
         pub enum $name {
             $($k = $v,)*
         }
@@ -36,6 +40,7 @@ macro_rules! enum_u8 {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Header {
     pub major_version: u32,
 }
@@ -86,6 +91,7 @@ impl Decoder<f32> for f32 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Vec2F32 {
     pub x: f32,
     pub y: f32,
@@ -101,6 +107,7 @@ impl Decoder<Vec2F32> for Vec2F32 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Vec3F32 {
     pub x: f32,
     pub y: f32,
@@ -146,10 +153,7 @@ impl<V: Decoder<V>> Decoder<GreasySized<V>> for GreasySized<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasySized<V>, Error> {
         let size: usize = u32::try_read_value(reader)? as usize;
         let mut sub_buffer = Vec::with_capacity(size);
-        let read = reader.read(&mut sub_buffer)?;
-        if read < size {
-            return Err(Error::UnexpectedEof);
-        };
+        reader.read_exact(&mut sub_buffer)?;
         let value = V::try_read_value(&mut sub_buffer.as_slice())?;
         Ok(GreasySized { size, value })
     }
@@ -197,6 +201,7 @@ impl Decoder<String> for String {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct ColorF32 {
     pub r: f32,
     pub g: f32,
@@ -320,6 +325,7 @@ enum_u8! {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct GradientStop {
     pub color: ColorF32,
     pub alpha: f32,
@@ -337,6 +343,7 @@ impl Decoder<GradientStop> for GradientStop {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Gradient {
     pub gradient_type: GradientType,
     pub color_mode: GradientColorMode,
@@ -370,6 +377,7 @@ enum_u8! {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct TextureDefinition {
     pub name: String,
     pub texture_format: TextureFormat,
@@ -396,6 +404,7 @@ enum_u8! {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct MeshMaterialFlags {
     pub holdout: bool,
     pub clip_image: bool,
@@ -411,6 +420,7 @@ impl From<U8Bitfield> for MeshMaterialFlags {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct MeshMaterial {
     pub name: String,
     pub fill_style: FillStyle,
@@ -440,6 +450,7 @@ impl Decoder<MeshMaterial> for MeshMaterial {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct StrokeMaterialFlags {
     pub holdout: bool,
     pub self_overlap: bool,
@@ -486,6 +497,7 @@ enum_u8! {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct StrokeMaterial {
     pub name: String,
     pub line_type: LineType,
@@ -531,6 +543,7 @@ impl Decoder<StrokeMaterial> for StrokeMaterial {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct ObjectDefinitionFlags {
     pub enable_lights: bool,
 }
@@ -551,6 +564,7 @@ enum_u8! {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct ObjectDefinition {
     pub name: String,
     pub flags: ObjectDefinitionFlags,
@@ -579,6 +593,7 @@ enum_u8! {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct LayerMaskFlags {
     invert: bool,
 }
@@ -592,6 +607,7 @@ impl From<U8Bitfield> for LayerMaskFlags {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct LayerMask {
     pub layer_index: u32,
     pub flags: LayerMaskFlags,
@@ -607,6 +623,7 @@ impl Decoder<LayerMask> for LayerMask {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct LayerDefinition {
     pub name: String,
     pub object_index: u32,
@@ -642,6 +659,7 @@ impl Decoder<LayerDefinition> for LayerDefinition {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct BufferStrides {
     strokes: u32,
     stroke_positions: u32,
@@ -667,6 +685,7 @@ impl Decoder<BufferStrides> for BufferStrides {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Frontmatter {
     pub frame_time: f32,
     pub gradients: Vec<Gradient>,
@@ -678,13 +697,18 @@ pub struct Frontmatter {
     pub buffer_strides: BufferStrides,
 }
 
+fn print_and_return<V: std::fmt::Debug>(v: V) -> V {
+    println!("{:?}", v);
+    v
+}
+
 impl Decoder<Frontmatter> for Frontmatter {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
         Ok(Frontmatter {
-            frame_time: f32::try_read_value(reader)?,
-            gradients: Vec::<GreasySized<Gradient>>::try_read_value(reader)?,
-            textures: Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?,
-            mesh_materials: Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?,
+            frame_time: print_and_return(f32::try_read_value(reader)?),
+            gradients: print_and_return(Vec::<GreasySized<Gradient>>::try_read_value(reader)?),
+            textures: print_and_return(Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?),
+            mesh_materials: print_and_return(Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?),
             stroke_materials: Vec::<GreasySized<StrokeMaterial>>::try_read_value(reader)?,
             objects: Vec::<GreasySized<ObjectDefinition>>::try_read_value(reader)?,
             layers: Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?,
@@ -694,6 +718,7 @@ impl Decoder<Frontmatter> for Frontmatter {
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct FrameLayer {
     layer_index: u32,
     stroke_count: u32,

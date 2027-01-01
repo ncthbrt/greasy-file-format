@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::io::{BufReader, PipeReader, Read};
 use std::vec::Vec;
 
 pub enum Error {
@@ -8,6 +8,7 @@ pub enum Error {
     PodcastError(bytemuck::PodCastError),
     UnsupportedVersion { major_version: i32 },
     UnexpectedEof,
+    LargerThanExpectedBufferSize,
     MalformedString,
     EnumValueOutOfRange(u8),
 }
@@ -35,12 +36,12 @@ macro_rules! enum_u8 {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct GreasyHeader {
+pub struct Header {
     pub major_version: i32,
 }
 
-impl Decoder<GreasyHeader> for GreasyHeader {
-    fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasyHeader, Error> {
+impl Decoder<Header> for Header {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<Header, Error> {
         let mut buf = [0u8; 6];
         reader.read_exact(&mut buf)?;
         if String::from_utf8_lossy(&buf) != "GREASY" {
@@ -54,7 +55,7 @@ impl Decoder<GreasyHeader> for GreasyHeader {
                 major_version: major_version.into(),
             });
         }
-        Ok(GreasyHeader {
+        Ok(Header {
             major_version: major_version.into(),
         })
     }
@@ -261,6 +262,7 @@ impl From<U8Bitfield> for Vec<bool> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
 pub struct OpaqueBuffer(pub Vec<u8>);
 
 impl Decoder<OpaqueBuffer> for OpaqueBuffer {
@@ -371,7 +373,7 @@ enum_u8! {
 pub struct TextureDefinition {
     pub name: String,
     pub texture_format: TextureFormat,
-    pub texture_size: u32,
+    pub texture_size: usize,
 }
 
 impl Decoder<TextureDefinition> for TextureDefinition {
@@ -379,7 +381,7 @@ impl Decoder<TextureDefinition> for TextureDefinition {
         Ok(TextureDefinition {
             name: String::try_read_value(reader)?,
             texture_format: u8::try_read_value(reader)?.try_into()?,
-            texture_size: u32::try_read_value(reader)?,
+            texture_size: u32::try_read_value(reader)? as usize,
         })
     }
 }
@@ -676,8 +678,8 @@ pub struct Frontmatter {
     pub buffer_strides: BufferStrides,
 }
 
-impl Decoder<Frontmatter> for Frontmatter {
-    fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
+impl Frontmatter {
+    pub fn try_read_value<R: Read>(_header: &Header, reader: &mut R) -> Result<Frontmatter, Error> {
         Ok(Frontmatter {
             frame_time: f32::try_read_value(reader)?,
             gradients: Vec::<GreasySized<Gradient>>::try_read_value(reader)?,
@@ -688,5 +690,162 @@ impl Decoder<Frontmatter> for Frontmatter {
             layers: Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?,
             buffer_strides: GreasySized::<BufferStrides>::try_read_value(reader)?,
         })
+    }
+}
+
+pub struct TextureReader<'frontmatter> {
+    frontmatter: &'frontmatter Frontmatter,
+    index: usize,
+    remaining_bytes: usize,
+}
+
+pub struct FramesStart {
+    _private: (),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub enum Either<A, B> {
+    Left(A),
+    Right(B),
+}
+
+impl<'frontmatter> TextureReader<'frontmatter> {
+    pub fn new(frontmatter: &'frontmatter Frontmatter) -> Self {
+        TextureReader {
+            frontmatter,
+            index: 0,
+            remaining_bytes: 0,
+        }
+    }
+
+    pub fn next<R: Read>(
+        &mut self,
+        reader: &'frontmatter mut R,
+    ) -> Result<Either<(TextureDefinition, impl Read), FramesStart>, Error> {
+        let index = self.index;
+        if index == 0 {
+            self.remaining_bytes = u32::try_read_value(reader)? as usize;
+        }
+        match self.frontmatter.textures.get(index) {
+            None => {
+                if self.remaining_bytes > 0 {
+                    return Err(Error::LargerThanExpectedBufferSize);
+                }
+                Ok(Either::Right(FramesStart { _private: () }))
+            }
+            Some(texture_definition) => {
+                let size = texture_definition.texture_size;
+                let mut data = Vec::with_capacity(size as usize);
+                reader.read_exact(&mut data)?;
+                self.index += 1;
+                self.remaining_bytes -= size as usize;
+                // let reader = Reader
+                Ok(Either::Left((
+                    texture_definition.clone(),
+                    std::io::Cursor::new(data),
+                )))
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+pub struct FrameLayer {
+    layer_index: u32,
+    stroke_count: u32,
+    stroke_point_count: u32,
+    mesh_count: u32,
+    mesh_triangle_count: u32,
+    mesh_point_count: u32,
+}
+
+impl Decoder<FrameLayer> for FrameLayer {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<FrameLayer, Error> {
+        Ok(FrameLayer {
+            layer_index: u32::try_read_value(reader)?,
+            stroke_count: u32::try_read_value(reader)?,
+            stroke_point_count: u32::try_read_value(reader)?,
+            mesh_count: u32::try_read_value(reader)?,
+            mesh_triangle_count: u32::try_read_value(reader)?,
+            mesh_point_count: u32::try_read_value(reader)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+pub struct FrameBuffers {
+    pub strokes: OpaqueBuffer,
+    pub stroke_positions: OpaqueBuffer,
+    pub stroke_point_attributes: OpaqueBuffer,
+    pub meshes: OpaqueBuffer,
+    pub mesh_triangle_indices: OpaqueBuffer,
+    pub mesh_vertex_positions: OpaqueBuffer,
+    pub mesh_vertex_attributes: OpaqueBuffer,
+}
+
+impl Decoder<FrameBuffers> for FrameBuffers {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<FrameBuffers, Error> {
+        Ok(FrameBuffers {
+            strokes: OpaqueBuffer::try_read_value(reader)?,
+            stroke_positions: OpaqueBuffer::try_read_value(reader)?,
+            stroke_point_attributes: OpaqueBuffer::try_read_value(reader)?,
+            meshes: OpaqueBuffer::try_read_value(reader)?,
+            mesh_triangle_indices: OpaqueBuffer::try_read_value(reader)?,
+            mesh_vertex_positions: OpaqueBuffer::try_read_value(reader)?,
+            mesh_vertex_attributes: OpaqueBuffer::try_read_value(reader)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+pub struct Frame {
+    frame_number: u32,
+    layers: Vec<FrameLayer>,
+    buffers: FrameBuffers,
+}
+
+impl std::hash::Hash for Frame {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.frame_number.hash(state);
+    }
+}
+
+impl Decoder<Frame> for Frame {
+    fn try_read_value<R: Read>(reader: &mut R) -> Result<Frame, Error> {
+        Ok(Frame {
+            frame_number: u32::try_read_value(reader)?,
+            layers: Vec::<GreasySized<FrameLayer>>::try_read_value(reader)?,
+            buffers: FrameBuffers::try_read_value(reader)?,
+        })
+    }
+}
+
+pub struct FrameReader<'frontmatter> {
+    frontmatter: &'frontmatter Frontmatter,
+    index: usize,
+    frame_counts: usize,
+    _frame_start: FramesStart,
+}
+
+impl<'frontmatter> FrameReader<'frontmatter> {
+    pub fn new(frontmatter: &'frontmatter Frontmatter, frame_start: FramesStart) -> Self {
+        FrameReader {
+            frontmatter,
+            index: 0,
+            frame_counts: 0,
+            _frame_start: frame_start,
+        }
+    }
+
+    pub fn next<R: Read>(&mut self, reader: &'frontmatter mut R) -> Result<Option<Frame>, Error> {
+        if self.index == 0 {
+            self.frame_counts = u32::try_read_value(reader)? as usize;
+        };
+        if self.index >= self.frame_counts {
+            return Ok(None);
+        };
+        let frame = GreasySized::<Frame>::try_read_value(reader)?;
+        self.index += 1;
+        Ok(Some(frame))
     }
 }

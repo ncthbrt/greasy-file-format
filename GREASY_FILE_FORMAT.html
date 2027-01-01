@@ -5,22 +5,54 @@
   <meta charset="UTF-8" />
   <title>Greasy File Format Specification</title>
   <style>
-    body {
-      font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
-      line-height: 1.4;
+    html {
+        background-color: #ffccee;
+        color: #880099;
     }
+    a:link {
+        color:deepskyblue;
+    }
+
+    a:visited {
+        color: mediumpurple;
+    }
+
+    body {
+      line-height: 1.2;
+      max-width: 650px;
+      margin: 40px auto;
+      padding: 0 10px;
+      font: 16px/1.5 "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+        line-height: 1.4;
+        font-weight: bolder;
+        font-family: 'Futura', 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    }
+
 
     /* Remove default bullets */
     .struct-tree,
     .nested-tree-item {
-      font-family: monospace;
       list-style-type: none;
     }
-
     /* Remove margins and padding from the parent ul */
     .struct-tree {
-      margin: 0;
-      padding: 0;
+      margin: 1em;
+      border-radius: 10px;
+      border-color: #dd00ee;
+      border-width: 2px;
+      border-style: solid;
+      padding: 1em;
+      font-size: 14px;
+      font-family: monospace;
+      box-shadow: 4px 4px 0px 0px #220033;
+    }
+
+    code {
+        font-family: monospace;
+        font-size: 14px;
     }
 
     .nested-tree-item {
@@ -39,7 +71,7 @@
     /* Create the caret/arrow with a unicode, and style it */
     .tree-caret::before {
       content: "▸";
-      color: black;
+      color: #880099;
       display: inline-block;
       margin-right: 3px;
     }
@@ -226,6 +258,7 @@
       references. All information necessary to interpret a given field or buffer available
       earlier in the file.
     </p>
+    <p>All data is encoded as <strong>little endian</strong>, and the raw bytes are compressed using <strong>gzip</strong></p>
     <p>Documentation of types and field semantics appear below this overview.</p>
     <ul class="struct-tree">
       <li><span class="tree-caret">header: Header</span>

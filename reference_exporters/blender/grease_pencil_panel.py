@@ -5,7 +5,7 @@ from bpy_extras.io_utils import ExportHelper
 from rna_prop_ui import PropertyPanel
 from .greasy_file_format import GreasyFile
 from typing_extensions import Buffer
-
+import gzip
 
 class GreasePencilExporterOperator(bpy.types.Operator):
     bl_idname = "greasyexporter.export_operator"
@@ -27,10 +27,10 @@ class GreasePencilExporterOperator(bpy.types.Operator):
         frame_range: collections.abc.Sequence[int] = (
             collection.grease_pencil_export_frame_range
         )
-        file_format = GreasyFile(collection, frame_range, context)
-        data: Buffer = file_format.encode_data()
-        with open(bpy.path.abspath(f"{output_path}"), "wb") as binary_file:
-            binary_file.write(data)
+        file_format = GreasyFile(collection, (frame_range[0], frame_range[1]), context)
+        data = file_format.encode_data()
+        with gzip.open(bpy.path.abspath(f"{output_path}"), mode="wb") as f:
+            f.write(data)
         return {"FINISHED"}
 
 
@@ -117,7 +117,7 @@ def register():
     bpy.types.Collection.grease_pencil_export_filepath = bpy.props.StringProperty(  # type: ignore
         name="File Path",
         description="Path to Greasy file",
-        default="//Untitled.greasy",
+        default="Untitled.greasy.gz",
         subtype="FILE_PATH",
         options={"OUTPUT_PATH"},
     )

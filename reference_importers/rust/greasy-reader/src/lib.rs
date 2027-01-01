@@ -37,10 +37,11 @@ pub enum GreasyFileContents<TextureReader: Read> {
 impl<R: Read> GreasyFile<R> {
     pub fn new(reader: R) -> Result<GreasyFile<R>, Error> {
         let mut reader = GzDecoder::new(reader);
+        let major_version= Header::try_read_value(&mut reader)?.major_version;
         let frontmatter = Frontmatter::try_read_value(&mut reader)?;
         let remaining_textures = frontmatter.textures.len();
         let file = GreasyFile {
-            major_version: Header::try_read_value(&mut reader)?.major_version,
+            major_version,
             frontmatter: Frontmatter::try_read_value(&mut reader)?,
             remaining_texture_bytes: u32::try_read_value(&mut reader)? as usize,
             remaining_items: remaining_textures,

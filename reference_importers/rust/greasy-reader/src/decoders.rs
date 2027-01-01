@@ -8,7 +8,6 @@ pub enum Error {
     Io(std::io::Error),
     MalformedHeader,
     MalformedFrontmatter,
-    PodcastError(bytemuck::PodCastError),
     UnsupportedVersion { major_version: i32 },
     UnexpectedEof,
     LargerThanExpectedTextureBufferSize,
@@ -54,7 +53,7 @@ impl Decoder<Header> for Header {
         }
         let mut major_version_bytes = [0u8; 2];
         reader.read_exact(&mut major_version_bytes)?;
-        let major_version: u16 = bytemuck::try_cast(major_version_bytes)?;
+        let major_version: u16 = u16::from_le_bytes(major_version_bytes);
         if major_version > 0 {
             return Err(Error::UnsupportedVersion {
                 major_version: major_version.into(),
@@ -70,7 +69,7 @@ impl Decoder<u16> for u16 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<u16, Error> {
         let mut bytes = [0u8; 2];
         reader.read_exact(&mut bytes)?;
-        Ok(bytemuck::try_cast(bytes)?)
+        Ok(u16::from_le_bytes(bytes))
     }
 }
 
@@ -78,7 +77,7 @@ impl Decoder<u32> for u32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<u32, Error> {
         let mut bytes = [0u8; 4];
         reader.read_exact(&mut bytes)?;
-        Ok(bytemuck::try_cast(bytes)?)
+        Ok(u32::from_le_bytes(bytes))
     }
 }
 
@@ -86,7 +85,7 @@ impl Decoder<f32> for f32 {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<f32, Error> {
         let mut bytes = [0u8; 4];
         reader.read_exact(&mut bytes)?;
-        Ok(bytemuck::try_cast(bytes)?)
+        Ok(f32::from_le_bytes(bytes))
     }
 }
 
@@ -152,6 +151,7 @@ pub struct GreasySized<Value: Decoder<Value>> {
 impl<V: Decoder<V>> Decoder<GreasySized<V>> for GreasySized<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasySized<V>, Error> {
         let size: usize = u32::try_read_value(reader)? as usize;
+        println!("SIZE {}", size);
         let mut sub_buffer = Vec::with_capacity(size);
         reader.read_exact(&mut sub_buffer)?;
         let value = V::try_read_value(&mut sub_buffer.as_slice())?;
@@ -281,12 +281,6 @@ impl Decoder<OpaqueBuffer> for OpaqueBuffer {
 
 pub trait Decoder<Value> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Value, Error>;
-}
-
-impl From<bytemuck::PodCastError> for Error {
-    fn from(value: bytemuck::PodCastError) -> Self {
-        Error::PodcastError(value)
-    }
 }
 
 impl From<std::io::Error> for Error {
@@ -697,22 +691,30 @@ pub struct Frontmatter {
     pub buffer_strides: BufferStrides,
 }
 
-fn print_and_return<V: std::fmt::Debug>(v: V) -> V {
-    println!("{:?}", v);
-    v
+macro_rules! print_and_return {
+    ($v:expr) => {
+        {
+            let result = $v;
+            #[cfg(feature = "debugging")]
+            {
+                println!("{:?}", result);
+            }
+            result
+        }
+    };
 }
 
 impl Decoder<Frontmatter> for Frontmatter {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
         Ok(Frontmatter {
-            frame_time: print_and_return(f32::try_read_value(reader)?),
-            gradients: print_and_return(Vec::<GreasySized<Gradient>>::try_read_value(reader)?),
-            textures: print_and_return(Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?),
-            mesh_materials: print_and_return(Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?),
-            stroke_materials: Vec::<GreasySized<StrokeMaterial>>::try_read_value(reader)?,
-            objects: Vec::<GreasySized<ObjectDefinition>>::try_read_value(reader)?,
-            layers: Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?,
-            buffer_strides: GreasySized::<BufferStrides>::try_read_value(reader)?,
+            frame_time: print_and_return!(f32::try_read_value(reader)?),
+            gradients: print_and_return!(Vec::<GreasySized<Gradient>>::try_read_value(reader)?),
+            textures: print_and_return!(Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?),
+            mesh_materials: print_and_return!(Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?),
+            stroke_materials: print_and_return!(Vec::<GreasySized<StrokeMaterial>>::try_read_value(reader)?),
+            objects: print_and_return!(Vec::<GreasySized<ObjectDefinition>>::try_read_value(reader)?),
+            layers: print_and_return!(Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?),
+            buffer_strides: print_and_return!(GreasySized::<BufferStrides>::try_read_value(reader)?),
         })
     }
 }

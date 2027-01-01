@@ -6,6 +6,8 @@ from rna_prop_ui import PropertyPanel
 from .greasy_file_format import GreasyFile
 from typing_extensions import Buffer
 import gzip
+import os
+
 
 class GreasePencilExporterOperator(bpy.types.Operator):
     bl_idname = "greasyexporter.export_operator"
@@ -29,7 +31,10 @@ class GreasePencilExporterOperator(bpy.types.Operator):
         )
         file_format = GreasyFile(collection, (frame_range[0], frame_range[1]), context)
         data = file_format.encode_data()
-        with gzip.open(bpy.path.abspath(f"{output_path}"), mode="wb") as f:
+        output_path = bpy.path.abspath(f"{output_path}")
+        if os.path.exists(output_path):
+            os.remove(output_path)
+        with gzip.open(output_path, mode="wb") as f:
             f.write(data)
         return {"FINISHED"}
 

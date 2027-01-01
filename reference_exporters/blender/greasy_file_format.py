@@ -333,7 +333,7 @@ class GreasyF16(GreasySizable):
 class GreasyU32(GreasySizable):
     def __init__(self, value: int) -> None:
         super().__init__()
-        self.value = value
+        self.value = int(value)
 
     def encode_data(self) -> bytes:
         return struct.pack("<I", self.value)
@@ -1733,6 +1733,7 @@ class GreasyFrontmatter(GreasySizable):
     def encode_data(self) -> bytes:
         return bytes().join(
             [
+                GreasyF32(self.frame_time).encode_data(),
                 self.gradients.encode_data(),
                 self.textures.encode_data(),
                 self.mesh_materials.encode_data(),
@@ -1791,9 +1792,10 @@ class GreasyFile(GreasyEncodable):
     def encode_data(self) -> bytes:
         # Magic string and version header
         major_version: bytes = struct.pack("<H", 0)
-        buffer = bytes().join([b"GREASY", major_version])
-        return buffer.join(
+        return bytes().join(
             [
+                b"GREASY",
+                major_version,
                 self.frontmatter.encode_data(),
                 self.texture_data.encode_data(),
                 self.frames.encode_data(),

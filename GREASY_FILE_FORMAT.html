@@ -6,15 +6,16 @@
   <title>Greasy File Format Specification</title>
   <style>
     html {
-        background-color: #ffccee;
-        color: #880099;
+      background-color: #ffccee;
+      color: #880099;
     }
+
     a:link {
-        color:deepskyblue;
+      color: deepskyblue;
     }
 
     a:visited {
-        color: mediumpurple;
+      color: mediumpurple;
     }
 
     body {
@@ -25,10 +26,15 @@
       font: 16px/1.5 "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     }
 
-    h1, h2, h3, h4, h5, h6 {
-        line-height: 1.4;
-        font-weight: bolder;
-        font-family: 'Futura', 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      line-height: 1.4;
+      font-weight: bolder;
+      font-family: 'Futura', 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     }
 
 
@@ -37,6 +43,7 @@
     .nested-tree-item {
       list-style-type: none;
     }
+
     /* Remove margins and padding from the parent ul */
     .struct-tree {
       margin: 1em;
@@ -51,8 +58,8 @@
     }
 
     code {
-        font-family: monospace;
-        font-size: 14px;
+      font-family: monospace;
+      font-size: 14px;
     }
 
     .nested-tree-item {
@@ -258,7 +265,9 @@
       references. All information necessary to interpret a given field or buffer available
       earlier in the file.
     </p>
-    <p>All data is encoded as <strong>little endian</strong>, and the raw bytes are compressed using <strong>gzip</strong></p>
+    <p>All data is encoded as <strong>little endian</strong>, and the raw bytes are compressed using
+      <strong>gzip</strong>
+    </p>
     <p>Documentation of types and field semantics appear below this overview.</p>
     <ul class="struct-tree">
       <li><span class="tree-caret">header: Header</span>
@@ -268,276 +277,281 @@
         </ul>
       </li>
       <li>
-        <span class="tree-caret">frontmatter: Frontmatter</span>
+        <span class="tree-caret">frontmatter: Sized&lt;Frontmatter&gt;</span>
         <ul class="nested-tree-item">
-          <li>frame_time: f32</li>
-          <span class="tree-caret">gradients: Array&lt;Sized&lt;Gradient&gt;&gt;</span>
-          <ul class="nested-tree-item">
-            <li>count: u32</li>
-            <li><span class="tree-caret">values: Sized&lt;Gradient&gt;*</span>
+          <li>size: u32</li>
+          <li><span class="tree-caret">value: Frontmatter</span>
+            <ul class="nested-tree-item">
+              <li>frame_time: f32</li>
+              <span class="tree-caret">gradients: Array&lt;Sized&lt;Gradient&gt;&gt;</span>
               <ul class="nested-tree-item">
-                <li>size: u32</li>
-                <li><span class="tree-caret">value: Gradient</span>
+                <li>count: u32</li>
+                <li><span class="tree-caret">values: Sized&lt;Gradient&gt;*</span>
                   <ul class="nested-tree-item">
-                    <li>
-                      <span class="tree-caret">type: Enum&lt;GradientType, u8&gt;</span>
+                    <li>size: u32</li>
+                    <li><span class="tree-caret">value: Gradient</span>
                       <ul class="nested-tree-item">
-                        <li>LINEAR = 0</li>
-                        <li>RADIAL = 1</li>
-                      </ul>
-                    </li>
-                    <li>
-                      <span class="tree-caret">color_mode: Enum&lt;ColorMode, u8&gt;</span>
-                      <ul class="nested-tree-item">
-                        <li>RGB = 0</li>
-                        <li>HSV = 1</li>
-                        <li>HSL = 2</li>
-                      </ul>
-                    </li>
-                    <li>
-                      <span class="tree-caret">interpolation: Enum&lt;GradientInterpolation, u8&gt;</span>
-                      <ul class="nested-tree-item">
-                        <li>EASE = 0</li>
-                        <li>CARDINAL = 1</li>
-                        <li>LINEAR = 2</li>
-                        <li>B_SPLINE = 3</li>
-                        <li>CONSTANT = 4</li>
-                        <li>NEAR = 5</li>
-                        <li>FAR = 6</li>
-                        <li>CLOCKWISE = 7</li>
-                        <li>COUNTER_CLOCKWISE = 8</li>
-                      </ul>
-                    </li>
-                    <li><span class="tree-caret">stops: Array&lt;Sized&lt;GradientStop&gt;&gt;</span>
-                      <ul class="nested-tree-item">
-                        <li>count: u32</li>
-                        <li><span class="tree-caret">values: Sized&lt;GradientStop&gt;*</span>
+                        <li>
+                          <span class="tree-caret">type: Enum&lt;GradientType, u8&gt;</span>
                           <ul class="nested-tree-item">
-                            <li>size: u32</li>
-                            <li><span class="tree-caret">value: GradientStop</span>
+                            <li>LINEAR = 0</li>
+                            <li>RADIAL = 1</li>
+                          </ul>
+                        </li>
+                        <li>
+                          <span class="tree-caret">color_mode: Enum&lt;ColorMode, u8&gt;</span>
+                          <ul class="nested-tree-item">
+                            <li>RGB = 0</li>
+                            <li>HSV = 1</li>
+                            <li>HSL = 2</li>
+                          </ul>
+                        </li>
+                        <li>
+                          <span class="tree-caret">interpolation: Enum&lt;GradientInterpolation, u8&gt;</span>
+                          <ul class="nested-tree-item">
+                            <li>EASE = 0</li>
+                            <li>CARDINAL = 1</li>
+                            <li>LINEAR = 2</li>
+                            <li>B_SPLINE = 3</li>
+                            <li>CONSTANT = 4</li>
+                            <li>NEAR = 5</li>
+                            <li>FAR = 6</li>
+                            <li>CLOCKWISE = 7</li>
+                            <li>COUNTER_CLOCKWISE = 8</li>
+                          </ul>
+                        </li>
+                        <li><span class="tree-caret">stops: Array&lt;Sized&lt;GradientStop&gt;&gt;</span>
+                          <ul class="nested-tree-item">
+                            <li>count: u32</li>
+                            <li><span class="tree-caret">values: Sized&lt;GradientStop&gt;*</span>
                               <ul class="nested-tree-item">
-                                <li>color: Vec4&lt;f32&gt;</li>
-                                <li>alpha: f32</li>
-                                <li>position: f32</li>
+                                <li>size: u32</li>
+                                <li><span class="tree-caret">value: GradientStop</span>
+                                  <ul class="nested-tree-item">
+                                    <li>color: Vec4&lt;f32&gt;</li>
+                                    <li>alpha: f32</li>
+                                    <li>position: f32</li>
+                                  </ul>
+                                </li>
                               </ul>
                             </li>
                           </ul>
                         </li>
                       </ul>
                     </li>
+
                   </ul>
                 </li>
-
               </ul>
-            </li>
-          </ul>
-      </li>
-      <li><span class="tree-caret">textures: Array&lt;Sized&lt;TextureDefinition&gt;&gt;</span>
-        <ul class="nested-tree-item">
-          <li>count: u32</li>
-          <li><span class="tree-caret">values: Sized&lt;TextureDefinition&gt;*</span>
-            <ul class="nested-tree-item">
-              <li>size: u32</li>
-              <li><span class="tree-caret"> value: TextureDefinition</span>
-                <ul class="nested-tree-item">
-                  <li>name: string</li>
-                  <li>
-                    <span class="tree-caret">texture_format: Enum&lt;TextureFormat, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>JPEG = 0</li>
-                      <li>OPEN_EXR = 1</li>
-                      <li>PNG = 2</li>
-                      <li>WEBP = 3</li>
-                      <li>AVIF = 4</li>
-                      <li>BMP = 5</li>
-                      <li>TARGA = 6</li>
-                      <li>TARGA_RAW = 7</li>
-                      <li>TIFF = 8</li>
-                    </ul>
-                  </li>
-                  <li>texture_size: u32</li>
-                </ul>
-              </li>
-            </ul>
           </li>
-        </ul>
-      </li>
-      <li>
-        <span class="tree-caret">mesh_materials: Array&lt;Sized&lt;MeshMaterial&gt;&gt;</span>
-        <ul class="nested-tree-item">
-          <li>count: u32</li>
-          <li><span class="tree-caret">values: Sized&lt;MeshMaterial&gt;*</span>
+          <li><span class="tree-caret">textures: Array&lt;Sized&lt;TextureDefinition&gt;&gt;</span>
             <ul class="nested-tree-item">
-              <li>size: u32</li>
-              <li><span class="tree-caret">value: MeshMaterial</span>
+              <li>count: u32</li>
+              <li><span class="tree-caret">values: Sized&lt;TextureDefinition&gt;*</span>
                 <ul class="nested-tree-item">
-                  <li>name: string</li>
-                  <li>
-                    <span class="tree-caret">fill_style: Enum&lt;FillStyle, u8&gt;</span>
+                  <li>size: u32</li>
+                  <li><span class="tree-caret"> value: TextureDefinition</span>
                     <ul class="nested-tree-item">
-                      <li>SOLID = 0</li>
-                      <li>GRADIENT = 1</li>
-                      <li>TEXTURE = 2</li>
-                      <li>CUSTOM = 3</li>
-                    </ul>
-                  </li>
-                  <li><span class="tree-caret">flags:u8</span>
-                    <ul class="nested-tree-item">
-                      <li>holdout: bool</li>
-                      <li>clip_image: bool</li>
-                      <li>_RESERVED: bool[6]</li>
-                    </ul>
-                  </li>
-                  <li>fill_index: u32</li>
-                  <li>base_color: Vec4&lt;f32&gt;</li>
-                  <li>blend: f32</li>
-                  <li>offset: Vec2&lt;f32&gt;</li>
-                  <li>rotation: f32</li>
-                  <li>scale: Vec2&lt;f32&gt;</li>
-                </ul>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </li>
-      <li><span class="tree-caret">stroke_materials: Array&lt;Sized&lt;StrokeMaterial&gt;&gt;</span>
-        <ul class="nested-tree-item">
-          <li>count: u32</li>
-          <li><span class="tree-caret">values: Sized&lt;StrokeMaterial&gt;*</span>
-            <ul class="nested-tree-item">
-              <li>size: u32</li>
-              <li><span class="tree-caret">value: StrokeMaterial</span>
-                <ul class="nested-tree-item">
-                  <li>name: string</li>
-                  <li>
-                    <span class="tree-caret">line_type: Enum&lt;LineType, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>LINE = 0</li>
-                      <li>DOTS = 1</li>
-                      <li>SQUARES = 2</li>
-                    </ul>
-                  </li>
-                  <li>
-                    <span class="tree-caret">line_style: Enum&lt;LineStyle, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>SOLID = 0</li>
-                      <li>TEXTURE = 1</li>
-                    </ul>
-                  </li>
-                  <li>
-                    <span class="tree-caret">placement: Enum&lt;LinePlacement, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>COUNT = 0</li>
-                      <li>RADIUS = 1</li>
-                      <li>DENSITY = 2</li>
-                    </ul>
-                  </li>
-                  <li>
-                    <span class="tree-caret">alignment: Enum&lt;LineAlignment, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>PATH = 0</li>
-                      <li>OBJECT = 1</li>
-                      <li>FIXED = 2</li>
-                    </ul>
-                  </li>
-                  <li><span class="tree-caret">flags:u8</span>
-                    <ul class="nested-tree-item">
-                      <li>holdout: bool</li>
-                      <li>self_overlap: bool</li>
-                      <li>_RESERVED: bool[6]</li>
-                    </ul>
-                  </li>
-                  <li>base_color: Vec4&lt;f32&gt;</li>
-                  <li>placement_parameter: f32</li>
-                  <li>rotation: f32</li>
-                  <li>randomize_size: f32</li>
-                  <li>randomize_strength: f32</li>
-                  <li>randomize_rotation: f32</li>
-                  <li>randomize_color_hue: f32</li>
-                  <li>randomize_color_saturation: f32</li>
-                  <li>randomize_color_value: f32</li>
-                  <li>noise_scale: f32</li>
-                  <li>texture_index: u32</li>
-                </ul>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </li>
-      <li><span class="tree-caret">objects: Array&lt;Sized&lt;ObjectDefinition&gt;&gt;</span>
-        <ul class="nested-tree-item">
-          <li>count: u32</li>
-          <li><span class="tree-caret">values: Sized&lt;ObjectDefinition&gt;*</span>
-            <ul class="nested-tree-item">
-              <li>size: u32</li>
-              <li><span class="tree-caret">value: ObjectDefinition</span>
-                <ul class="nested-tree-item">
-                  <li>name: string</li>
-                  <li><span class="tree-caret">flags: u8</span>
-                    <ul class="nested-tree-item">
-                      <li>enable_lights: bool</li>
-                      <li>_RESERVED: bool[7]</li>
-                    </ul>
-                  </li>
-                  <li>
-                    <span class="tree-caret">stroke_depth_order: Enum&lt;StrokeDepthOrder, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>ORDER_2D_LAYERS = 0</li>
-                      <li>ORDER_3D_LOCATION = 1</li>
-                    </ul>
-                  </li>
-                </ul>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </li>
-      <li><span class="tree-caret">layers: Array&lt;Sized&lt;LayerDefinition&gt;&gt;</span>
-        <ul class="nested-tree-item">
-          <li>count: u32</li>
-          <li><span class="tree-caret">values: Sized&lt;LayerDefinition&gt;*</span>
-            <ul class="nested-tree-item">
-              <li>size: u32</li>
-              <li><span class="tree-caret">value: LayerDefinition</span>
-                <ul class="nested-tree-item">
-                  <li>name: string</li>
-                  <li>object_index: u32</li>
-                  <li><span class="tree-caret">blend_mode: Enum&lt;BlendMode, u8&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>REGULAR = 0</li>
-                      <li>HARD_LIGHT = 1</li>
-                      <li>ADD = 2</li>
-                      <li>SUBTRACT = 3</li>
-                      <li>MULTIPLY = 4</li>
-                      <li>DIVIDE = 5</li>
-                    </ul>
-                  </li>
-                  <li><span class="tree-caret">flags: u8</span>
-                    <ul class="nested-tree-item">
-                      <li>use_lights: bool</li>
-                      <li>_RESERVED: bool[7]</li>
-                    </ul>
-                  </li>
-                  <li>opacity: f32</li>
-                  <li>translation: Vec3&lt;f32&gt;</li>
-                  <li>rotation_euler: Vec3&lt;f32&gt;</li>
-                  <li>scale: Vec3&lt;f32&gt;</li>
-                  <li>tint_color: Vec4&lt;f32&gt;</li>
-                  <li>tint_factor: f32</li>
-                  <li>radius_offset: f32</li>
-                  <li><span class="tree-caret">masks: Array&lt;Sized&lt;Mask&gt;&gt;</span>
-                    <ul class="nested-tree-item">
-                      <li>count: u32</li>
-                      <li><span class="tree-caret">values: Sized&lt;Mask&gt;*</span>
+                      <li>name: string</li>
+                      <li>
+                        <span class="tree-caret">texture_format: Enum&lt;TextureFormat, u8&gt;</span>
                         <ul class="nested-tree-item">
-                          <li>size: u32</li>
-                          <li><span class="tree-caret">value: Mask</span>
+                          <li>JPEG = 0</li>
+                          <li>OPEN_EXR = 1</li>
+                          <li>PNG = 2</li>
+                          <li>WEBP = 3</li>
+                          <li>AVIF = 4</li>
+                          <li>BMP = 5</li>
+                          <li>TARGA = 6</li>
+                          <li>TARGA_RAW = 7</li>
+                          <li>TIFF = 8</li>
+                        </ul>
+                      </li>
+                      <li>texture_size: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+          <li>
+            <span class="tree-caret">mesh_materials: Array&lt;Sized&lt;MeshMaterial&gt;&gt;</span>
+            <ul class="nested-tree-item">
+              <li>count: u32</li>
+              <li><span class="tree-caret">values: Sized&lt;MeshMaterial&gt;*</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: MeshMaterial</span>
+                    <ul class="nested-tree-item">
+                      <li>name: string</li>
+                      <li>
+                        <span class="tree-caret">fill_style: Enum&lt;FillStyle, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>SOLID = 0</li>
+                          <li>GRADIENT = 1</li>
+                          <li>TEXTURE = 2</li>
+                          <li>CUSTOM = 3</li>
+                        </ul>
+                      </li>
+                      <li><span class="tree-caret">flags:u8</span>
+                        <ul class="nested-tree-item">
+                          <li>holdout: bool</li>
+                          <li>clip_image: bool</li>
+                          <li>_RESERVED: bool[6]</li>
+                        </ul>
+                      </li>
+                      <li>fill_index: u32</li>
+                      <li>base_color: Vec4&lt;f32&gt;</li>
+                      <li>blend: f32</li>
+                      <li>offset: Vec2&lt;f32&gt;</li>
+                      <li>rotation: f32</li>
+                      <li>scale: Vec2&lt;f32&gt;</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+          <li><span class="tree-caret">stroke_materials: Array&lt;Sized&lt;StrokeMaterial&gt;&gt;</span>
+            <ul class="nested-tree-item">
+              <li>count: u32</li>
+              <li><span class="tree-caret">values: Sized&lt;StrokeMaterial&gt;*</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: StrokeMaterial</span>
+                    <ul class="nested-tree-item">
+                      <li>name: string</li>
+                      <li>
+                        <span class="tree-caret">line_type: Enum&lt;LineType, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>LINE = 0</li>
+                          <li>DOTS = 1</li>
+                          <li>SQUARES = 2</li>
+                        </ul>
+                      </li>
+                      <li>
+                        <span class="tree-caret">line_style: Enum&lt;LineStyle, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>SOLID = 0</li>
+                          <li>TEXTURE = 1</li>
+                        </ul>
+                      </li>
+                      <li>
+                        <span class="tree-caret">placement: Enum&lt;LinePlacement, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>COUNT = 0</li>
+                          <li>RADIUS = 1</li>
+                          <li>DENSITY = 2</li>
+                        </ul>
+                      </li>
+                      <li>
+                        <span class="tree-caret">alignment: Enum&lt;LineAlignment, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>PATH = 0</li>
+                          <li>OBJECT = 1</li>
+                          <li>FIXED = 2</li>
+                        </ul>
+                      </li>
+                      <li><span class="tree-caret">flags:u8</span>
+                        <ul class="nested-tree-item">
+                          <li>holdout: bool</li>
+                          <li>self_overlap: bool</li>
+                          <li>_RESERVED: bool[6]</li>
+                        </ul>
+                      </li>
+                      <li>base_color: Vec4&lt;f32&gt;</li>
+                      <li>placement_parameter: f32</li>
+                      <li>rotation: f32</li>
+                      <li>randomize_size: f32</li>
+                      <li>randomize_strength: f32</li>
+                      <li>randomize_rotation: f32</li>
+                      <li>randomize_color_hue: f32</li>
+                      <li>randomize_color_saturation: f32</li>
+                      <li>randomize_color_value: f32</li>
+                      <li>noise_scale: f32</li>
+                      <li>texture_index: u32</li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+          <li><span class="tree-caret">objects: Array&lt;Sized&lt;ObjectDefinition&gt;&gt;</span>
+            <ul class="nested-tree-item">
+              <li>count: u32</li>
+              <li><span class="tree-caret">values: Sized&lt;ObjectDefinition&gt;*</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: ObjectDefinition</span>
+                    <ul class="nested-tree-item">
+                      <li>name: string</li>
+                      <li><span class="tree-caret">flags: u8</span>
+                        <ul class="nested-tree-item">
+                          <li>enable_lights: bool</li>
+                          <li>_RESERVED: bool[7]</li>
+                        </ul>
+                      </li>
+                      <li>
+                        <span class="tree-caret">stroke_depth_order: Enum&lt;StrokeDepthOrder, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>ORDER_2D_LAYERS = 0</li>
+                          <li>ORDER_3D_LOCATION = 1</li>
+                        </ul>
+                      </li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+          <li><span class="tree-caret">layers: Array&lt;Sized&lt;LayerDefinition&gt;&gt;</span>
+            <ul class="nested-tree-item">
+              <li>count: u32</li>
+              <li><span class="tree-caret">values: Sized&lt;LayerDefinition&gt;*</span>
+                <ul class="nested-tree-item">
+                  <li>size: u32</li>
+                  <li><span class="tree-caret">value: LayerDefinition</span>
+                    <ul class="nested-tree-item">
+                      <li>name: string</li>
+                      <li>object_index: u32</li>
+                      <li><span class="tree-caret">blend_mode: Enum&lt;BlendMode, u8&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>REGULAR = 0</li>
+                          <li>HARD_LIGHT = 1</li>
+                          <li>ADD = 2</li>
+                          <li>SUBTRACT = 3</li>
+                          <li>MULTIPLY = 4</li>
+                          <li>DIVIDE = 5</li>
+                        </ul>
+                      </li>
+                      <li><span class="tree-caret">flags: u8</span>
+                        <ul class="nested-tree-item">
+                          <li>use_lights: bool</li>
+                          <li>_RESERVED: bool[7]</li>
+                        </ul>
+                      </li>
+                      <li>opacity: f32</li>
+                      <li>translation: Vec3&lt;f32&gt;</li>
+                      <li>rotation_euler: Vec3&lt;f32&gt;</li>
+                      <li>scale: Vec3&lt;f32&gt;</li>
+                      <li>tint_color: Vec4&lt;f32&gt;</li>
+                      <li>tint_factor: f32</li>
+                      <li>radius_offset: f32</li>
+                      <li><span class="tree-caret">masks: Array&lt;Sized&lt;Mask&gt;&gt;</span>
+                        <ul class="nested-tree-item">
+                          <li>count: u32</li>
+                          <li><span class="tree-caret">values: Sized&lt;Mask&gt;*</span>
                             <ul class="nested-tree-item">
-                              <li>layer_index: u32</li>
-                              <li><span class="tree-caret">flags: u8</span>
+                              <li>size: u32</li>
+                              <li><span class="tree-caret">value: Mask</span>
                                 <ul class="nested-tree-item">
-                                  <li>invert: bool</li>
-                                  <li>_RESERVED: bool[7]</li>
+                                  <li>layer_index: u32</li>
+                                  <li><span class="tree-caret">flags: u8</span>
+                                    <ul class="nested-tree-item">
+                                      <li>invert: bool</li>
+                                      <li>_RESERVED: bool[7]</li>
+                                    </ul>
+                                  </li>
                                 </ul>
                               </li>
                             </ul>
@@ -550,21 +564,21 @@
               </li>
             </ul>
           </li>
-        </ul>
-      </li>
-      <li><span class="tree-caret">buffer_strides: Sized&lt;BufferStrides&gt</span>
-        <ul class="nested-tree-item">
-          <li>size: u32</li>
-          <li>
-            <span class="tree-caret">value: BufferStrides</span>
+          <li><span class="tree-caret">buffer_strides: Sized&lt;BufferStrides&gt</span>
             <ul class="nested-tree-item">
-              <li>strokes: u32 = 20</li>
-              <li>stroke_positions: u32 = 16</li>
-              <li>stroke_point_attributes: u32 = 20</li>
-              <li>meshes: u32 = 28</li>
-              <li>mesh_triangle_indices: u32 = 4</li>
-              <li>mesh_vertex_positions: u32 = 16</li>
-              <li>mesh_vertex_attributes: u32 = 12</li>
+              <li>size: u32</li>
+              <li>
+                <span class="tree-caret">value: BufferStrides</span>
+                <ul class="nested-tree-item">
+                  <li>strokes: u32 = 20</li>
+                  <li>stroke_positions: u32 = 16</li>
+                  <li>stroke_point_attributes: u32 = 20</li>
+                  <li>meshes: u32 = 28</li>
+                  <li>mesh_triangle_indices: u32 = 4</li>
+                  <li>mesh_vertex_positions: u32 = 16</li>
+                  <li>mesh_vertex_attributes: u32 = 12</li>
+                </ul>
+              </li>
             </ul>
           </li>
         </ul>

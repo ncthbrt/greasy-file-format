@@ -15,7 +15,8 @@ fn main() -> std::result::Result<(), greasy_reader::decoders::Error> {
     let reader = std::fs::File::open(path_arg)?;
     let greasy_file = GreasyFile::new(reader)?;
     let frontmatter = greasy_file.frontmatter;
-    let frontmatter_str = serde_json::to_string(&frontmatter).unwrap();
-    println!("Frontmatter: {}", frontmatter_str);
+    let frontmatter_str = yaml_serde::to_string(&frontmatter).unwrap();
+    println!("Frontmatter\n---");
+    println!("{}", frontmatter_str);
     Ok(())
 }

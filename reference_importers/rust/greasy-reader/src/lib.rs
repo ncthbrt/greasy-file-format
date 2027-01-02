@@ -3,6 +3,7 @@ use flate2::read::GzDecoder;
 use std::io::{Cursor, Read};
 
 pub mod decoders;
+pub(crate) mod debug_macros;
 
 #[derive(Debug, PartialEq, PartialOrd, Eq, Ord)]
 enum CurrentSection {
@@ -38,11 +39,11 @@ impl<R: Read> GreasyFile<R> {
     pub fn new(reader: R) -> Result<GreasyFile<R>, Error> {
         let mut reader = GzDecoder::new(reader);
         let major_version= Header::try_read_value(&mut reader)?.major_version;
-        let frontmatter = Frontmatter::try_read_value(&mut reader)?;
+        let frontmatter: Frontmatter = GreasySized::<Frontmatter>::try_read_value(&mut reader)?;
         let remaining_textures = frontmatter.textures.len();
         let file = GreasyFile {
             major_version,
-            frontmatter: Frontmatter::try_read_value(&mut reader)?,
+            frontmatter,
             remaining_texture_bytes: u32::try_read_value(&mut reader)? as usize,
             remaining_items: remaining_textures,
             reader,

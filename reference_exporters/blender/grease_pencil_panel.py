@@ -122,7 +122,7 @@ def register():
     bpy.types.Collection.grease_pencil_export_filepath = bpy.props.StringProperty(  # type: ignore
         name="File Path",
         description="Path to Greasy file",
-        default="Untitled.greasy.gz",
+        default="Untitled.greasy",
         subtype="FILE_PATH",
         options={"OUTPUT_PATH"},
     )

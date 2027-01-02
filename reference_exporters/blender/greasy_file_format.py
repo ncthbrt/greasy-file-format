@@ -110,7 +110,7 @@ class GreasyArray(GreasySizable, Generic[TEncodable]):
     def encode_data(self) -> bytes:
         result = GreasyU32(len(self.values)).encode_data()
         for value in self.values:
-            result = result.join([value.encode_data()])
+            result += value.encode_data()
         return result
 
     def __iter__(self) -> Iterator[TEncodable]:
@@ -133,7 +133,7 @@ class GreasySized(GreasySizable, Generic[TSizable]):
 
     def encode_data(self) -> bytes:
         size = GreasyU32(self._value.get_byte_size())
-        return bytes().join([size.encode_data(), self._value.encode_data()])
+        return size.encode_data() + self._value.encode_data()
 
     def get_byte_size(self) -> int:
         # Size of value plus 4 bytes for encoding the size of the value
@@ -153,9 +153,9 @@ class GreasyBuffer(GreasySizable, Generic[TSizable]):
     def encode_data(self) -> bytes:
         buffer_value = bytes()
         for value in self.values:
-            buffer_value = buffer_value.join([value.encode_data()])
+            buffer_value += value.encode_data()
         size = struct.pack("<I", len(buffer_value))
-        self.cached_value = bytes().join([size, buffer_value])
+        self.cached_value = size + buffer_value
         return self.cached_value
 
     def get_byte_size(self) -> int:
@@ -170,14 +170,14 @@ class GreasyOpaqueBuffer(GreasySizable):
         self.values: bytes = bytes()
 
     def append_bytes(self, value: bytes) -> None:
-        self.values = self.values.join([value])
+        self.values += value
 
     def append_encodable(self, value: GreasyEncodable) -> None:
-        self.values = self.values.join([value.encode_data()])
+        self.values += value.encode_data()
 
     def encode_data(self) -> bytes:
         size = len(self.values)
-        return bytes().join([struct.pack("<I", size), self.values])
+        return struct.pack("<I", size) + self.values
 
     def get_byte_size(self) -> int:
         return len(self.values) + 4
@@ -199,18 +199,12 @@ class GreasyVec2(GreasySizable, Generic[TFloatPrecision]):
 
     def encode_data(self) -> bytes:
         if self.precision == 2:
-            return bytes().join(
-                [
-                    struct.pack(F16_FORMAT, self.value[0]),
-                    struct.pack(F16_FORMAT, self.value[1]),
-                ]
+            return struct.pack(F16_FORMAT, self.value[0]) + struct.pack(
+                F16_FORMAT, self.value[1]
             )
         elif self.precision == 4:
-            return bytes().join(
-                [
-                    struct.pack(F32_FORMAT, self.value[0]),
-                    struct.pack(F32_FORMAT, self.value[1]),
-                ]
+            return struct.pack(F32_FORMAT, self.value[0]) + struct.pack(
+                F32_FORMAT, self.value[1]
             )
         else:
             raise Error("UNSUPPORTED PRECISION")
@@ -229,20 +223,16 @@ class GreasyVec3(GreasySizable, Generic[TFloatPrecision]):
 
     def encode_data(self) -> bytes:
         if self.precision == 2:
-            return bytes().join(
-                [
-                    struct.pack(F16_FORMAT, self.value[0]),
-                    struct.pack(F16_FORMAT, self.value[1]),
-                    struct.pack(F16_FORMAT, self.value[2]),
-                ]
+            return (
+                struct.pack(F16_FORMAT, self.value[0])
+                + struct.pack(F16_FORMAT, self.value[1])
+                + struct.pack(F16_FORMAT, self.value[2])
             )
         elif self.precision == 4:
-            return bytes().join(
-                [
-                    struct.pack(F32_FORMAT, self.value[0]),
-                    struct.pack(F32_FORMAT, self.value[1]),
-                    struct.pack(F32_FORMAT, self.value[2]),
-                ]
+            return (
+                struct.pack(F32_FORMAT, self.value[0])
+                + struct.pack(F32_FORMAT, self.value[1])
+                + struct.pack(F32_FORMAT, self.value[2])
             )
         else:
             raise Error("UNSUPPORTED PRECISION")
@@ -261,22 +251,18 @@ class GreasyVec4(GreasySizable, Generic[TFloatPrecision]):
 
     def encode_data(self) -> bytes:
         if self.precision == 2:
-            return bytes().join(
-                [
-                    struct.pack(F16_FORMAT, self.value[0]),
-                    struct.pack(F16_FORMAT, self.value[1]),
-                    struct.pack(F16_FORMAT, self.value[2]),
-                    struct.pack(F16_FORMAT, self.value[3]),
-                ]
+            return (
+                struct.pack(F16_FORMAT, self.value[0])
+                + struct.pack(F16_FORMAT, self.value[1])
+                + struct.pack(F16_FORMAT, self.value[2])
+                + struct.pack(F16_FORMAT, self.value[3])
             )
         elif self.precision == 4:
-            return bytes().join(
-                [
-                    struct.pack(F32_FORMAT, self.value[0]),
-                    struct.pack(F32_FORMAT, self.value[1]),
-                    struct.pack(F32_FORMAT, self.value[2]),
-                    struct.pack(F32_FORMAT, self.value[3]),
-                ]
+            return (
+                struct.pack(F32_FORMAT, self.value[0])
+                + struct.pack(F32_FORMAT, self.value[1])
+                + struct.pack(F32_FORMAT, self.value[2])
+                + struct.pack(F32_FORMAT, self.value[3])
             )
         else:
             raise Error("UNSUPPORTED PRECISION")
@@ -438,7 +424,7 @@ class GreasyString(GreasySizable):
 
     def encode_data(self) -> bytes:
         data = self.value.encode("utf-8")
-        return bytes().join([GreasyU32(len(data)).encode_data(), data])
+        return GreasyU32(len(data)).encode_data() + data
 
 
 class GreasyGradientStop(GreasySizable):
@@ -449,12 +435,10 @@ class GreasyGradientStop(GreasySizable):
         self.color = color
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.color.encode_data(),
-                self.alpha.encode_data(),
-                self.position.encode_data(),
-            ]
+        return (
+            self.color.encode_data()
+            + self.alpha.encode_data()
+            + self.position.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -489,13 +473,11 @@ class GreasyGradient(GreasySizable):
             self.stops.append(GreasySized(GreasyGradientStop(position, alpha, color)))
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.type.encode_data(),
-                self.color_mode.encode_data(),
-                self.interpolation.encode_data(),
-                self.stops.encode_data(),
-            ]
+        return (
+            self.type.encode_data()
+            + self.color_mode.encode_data()
+            + self.interpolation.encode_data()
+            + self.stops.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -534,12 +516,10 @@ class GreasyTextureDefinition(GreasySizable):
             texture_buffers.append_bytes(packed_file.data)
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.name.encode_data(),
-                self.texture_format.encode_data(),
-                self.texture_size.encode_data(),
-            ]
+        return (
+            self.name.encode_data()
+            + self.texture_format.encode_data()
+            + self.texture_size.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -567,16 +547,14 @@ class GreasyBuffers(GreasySizable):
         )
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.strokes.encode_data(),
-                self.stroke_positions.encode_data(),
-                self.stroke_point_attributes.encode_data(),
-                self.meshes.encode_data(),
-                self.mesh_triangle_indices.encode_data(),
-                self.mesh_vertex_positions.encode_data(),
-                self.mesh_vertex_attributes.encode_data(),
-            ]
+        return (
+            self.strokes.encode_data()
+            + self.stroke_positions.encode_data()
+            + self.stroke_point_attributes.encode_data()
+            + self.meshes.encode_data()
+            + self.mesh_triangle_indices.encode_data()
+            + self.mesh_vertex_positions.encode_data()
+            + self.mesh_vertex_attributes.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -701,18 +679,16 @@ class GreasyMeshMaterialDefinition(GreasySizable):
                 gradients.append(GreasySized(GreasyGradient(grease_pencil_material)))
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.name.encode_data(),
-                self.fill_style.encode_data(),
-                self.flags.encode_data(),
-                self.fill_index.encode_data(),
-                self.base_color.encode_data(),
-                self.blend.encode_data(),
-                self.offset.encode_data(),
-                self.rotation.encode_data(),
-                self.scale.encode_data(),
-            ]
+        return (
+            self.name.encode_data()
+            + self.fill_style.encode_data()
+            + self.flags.encode_data()
+            + self.fill_index.encode_data()
+            + self.base_color.encode_data()
+            + self.blend.encode_data()
+            + self.offset.encode_data()
+            + self.rotation.encode_data()
+            + self.scale.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -739,7 +715,7 @@ class GreasyLayerMask(GreasySizable):
         return 4 + 4
 
     def encode_data(self) -> bytes:
-        return bytes().join([self.layer_index.encode_data(), self.flags.encode_data()])
+        return self.layer_index.encode_data() + self.flags.encode_data()
 
 
 class GreasyLayerDefinition(GreasySizable):
@@ -793,21 +769,19 @@ class GreasyLayerDefinition(GreasySizable):
                 )
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.name.encode_data(),
-                self.object_index.encode_data(),
-                self.blend_mode.encode_data(),
-                self.flags.encode_data(),
-                self.opacity.encode_data(),
-                self.translation.encode_data(),
-                self.rotation_euler.encode_data(),
-                self.scale.encode_data(),
-                self.tint_color.encode_data(),
-                self.tint_factor.encode_data(),
-                self.radius_offset.encode_data(),
-                self.masks.encode_data(),
-            ]
+        return (
+            self.name.encode_data()
+            + self.object_index.encode_data()
+            + self.blend_mode.encode_data()
+            + self.flags.encode_data()
+            + self.opacity.encode_data()
+            + self.translation.encode_data()
+            + self.rotation_euler.encode_data()
+            + self.scale.encode_data()
+            + self.tint_color.encode_data()
+            + self.tint_factor.encode_data()
+            + self.radius_offset.encode_data()
+            + self.masks.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -909,27 +883,25 @@ class GreasyStrokeMaterialDefinition(GreasySized):
             self.noise_seed = GreasyI32(grease_pencil_material.random_noise_seed)
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.name.encode_data(),
-                self.line_type.encode_data(),
-                self.line_style.encode_data(),
-                self.placement.encode_data(),
-                self.alignment.encode_data(),
-                self.flags.encode_data(),
-                self.base_color.encode_data(),
-                self.placement_parameter.encode_data(),
-                self.rotation.encode_data(),
-                self.randomize_size.encode_data(),
-                self.randomize_strength.encode_data(),
-                self.randomize_rotation.encode_data(),
-                self.randomize_color_hue.encode_data(),
-                self.randomize_color_saturation.encode_data(),
-                self.randomize_color_value.encode_data(),
-                self.noise_scale.encode_data(),
-                self.noise_seed.encode_data(),
-                self.texture_index.encode_data(),
-            ]
+        return (
+            self.name.encode_data()
+            + self.line_type.encode_data()
+            + self.line_style.encode_data()
+            + self.placement.encode_data()
+            + self.alignment.encode_data()
+            + self.flags.encode_data()
+            + self.base_color.encode_data()
+            + self.placement_parameter.encode_data()
+            + self.rotation.encode_data()
+            + self.randomize_size.encode_data()
+            + self.randomize_strength.encode_data()
+            + self.randomize_rotation.encode_data()
+            + self.randomize_color_hue.encode_data()
+            + self.randomize_color_saturation.encode_data()
+            + self.randomize_color_value.encode_data()
+            + self.noise_scale.encode_data()
+            + self.noise_seed.encode_data()
+            + self.texture_index.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -984,15 +956,13 @@ class GreasyFrameLayer(GreasySizable):
         self.mesh_point_count = GreasyU32(mesh_point_count)
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.layer_index.encode_data(),
-                self.stroke_count.encode_data(),
-                self.stroke_point_count.encode_data(),
-                self.mesh_count.encode_data(),
-                self.mesh_triangle_count.encode_data(),
-                self.mesh_point_count.encode_data(),
-            ]
+        return (
+            self.layer_index.encode_data()
+            + self.stroke_count.encode_data()
+            + self.stroke_point_count.encode_data()
+            + self.mesh_count.encode_data()
+            + self.mesh_triangle_count.encode_data()
+            + self.mesh_point_count.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -1317,12 +1287,10 @@ class GreasyFrame(GreasySizable):
         )
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.frame_number.encode_data(),
-                self.layers.encode_data(),
-                self.buffers.encode_data(),
-            ]
+        return (
+            self.frame_number.encode_data()
+            + self.layers.encode_data()
+            + self.buffers.encode_data()
         )
 
 
@@ -1369,18 +1337,16 @@ class GreasyStrokeAttributes(GreasySizable):
         )
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.curve_type.encode_data(),
-                self.flags.encode_data(),
-                self.softness.encode_data(),
-                self.u_scale.encode_data(),
-                self.aspect_ratio.encode_data(),
-                self.stroke_time.encode_data(),
-                self.material_index.encode_data(),
-                self.point_start_index.encode_data(),
-                self.point_count.encode_data(),
-            ]
+        return (
+            self.curve_type.encode_data()
+            + self.flags.encode_data()
+            + self.softness.encode_data()
+            + self.u_scale.encode_data()
+            + self.aspect_ratio.encode_data()
+            + self.stroke_time.encode_data()
+            + self.material_index.encode_data()
+            + self.point_start_index.encode_data()
+            + self.point_count.encode_data()
         )
 
 
@@ -1416,16 +1382,14 @@ class GreasyStrokePointAttributes(GreasySizable):
         )
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.opacity.encode_data(),
-                self.rotation.encode_data(),
-                self.radius.encode_data(),
-                self.factor.encode_data(),
-                self.length.encode_data(),
-                self.source_point_index.encode_data(),
-                self.vertex_color.encode_data(),
-            ]
+        return (
+            self.opacity.encode_data()
+            + self.rotation.encode_data()
+            + self.radius.encode_data()
+            + self.factor.encode_data()
+            + self.length.encode_data()
+            + self.source_point_index.encode_data()
+            + self.vertex_color.encode_data()
         )
 
 
@@ -1467,18 +1431,16 @@ class GreasyMeshAttributes(GreasySizable):
         )
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.uv_translation.encode_data(),
-                self.uv_scale.encode_data(),
-                self.uv_rotation.encode_data(),
-                self.stroke_time.encode_data(),
-                self.fill_color.encode_data(),
-                self.fill_opacity.encode_data(),
-                self.material_index.encode_data(),
-                self.start_index.encode_data(),
-                self.triangle_count.encode_data(),
-            ]
+        return (
+            self.uv_translation.encode_data()
+            + self.uv_scale.encode_data()
+            + self.uv_rotation.encode_data()
+            + self.stroke_time.encode_data()
+            + self.fill_color.encode_data()
+            + self.fill_opacity.encode_data()
+            + self.material_index.encode_data()
+            + self.start_index.encode_data()
+            + self.triangle_count.encode_data()
         )
 
 
@@ -1494,7 +1456,7 @@ class GreasyMeshVertexAttributes(GreasySizable):
         return self.uv_position.get_byte_size() + self.normal.get_byte_size()
 
     def encode_data(self) -> bytes:
-        return bytes().join([self.uv_position.encode_data(), self.normal.encode_data()])
+        return self.uv_position.encode_data() + self.normal.encode_data()
 
 
 class GreasyObjectDefinition(GreasySized):
@@ -1522,7 +1484,7 @@ class GreasyObjectDefinition(GreasySized):
             for m in mesh_materials:
                 assert isinstance(m, GreasySized)
                 assert isinstance(m.get_value(), GreasyMeshMaterialDefinition)
-                if m.get_value().name == mat.name:
+                if m.get_value().name.value == mat.name:
                     mesh_material = m.get_value()
                     break
             if mesh_material == None:
@@ -1535,7 +1497,7 @@ class GreasyObjectDefinition(GreasySized):
                 )
             stroke_material: GreasyStrokeMaterialDefinition | None = None
             for m in stroke_materials:
-                if m.get_value().name == mat.name:
+                if m.get_value().name.value == mat.name:
                     stroke_material = m.get_value()
                     break
             if stroke_material == None:
@@ -1634,12 +1596,10 @@ class GreasyObjectDefinition(GreasySized):
                 layer_frame_index = layer_frame_index + 1
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.name.encode_data(),
-                self.flags.encode_data(),
-                self.stroke_depth_order.encode_data(),
-            ]
+        return (
+            self.name.encode_data()
+            + self.flags.encode_data()
+            + self.stroke_depth_order.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -1661,16 +1621,14 @@ class GreasyBufferStrides(GreasySizable):
         self.mesh_vertex_attributes = GreasyU32(16)
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                self.strokes.encode_data(),
-                self.stroke_positions.encode_data(),
-                self.stroke_point_attributes.encode_data(),
-                self.meshes.encode_data(),
-                self.mesh_triangle_indices.encode_data(),
-                self.mesh_vertex_positions.encode_data(),
-                self.mesh_vertex_attributes.encode_data(),
-            ]
+        return (
+            self.strokes.encode_data()
+            + self.stroke_positions.encode_data()
+            + self.stroke_point_attributes.encode_data()
+            + self.meshes.encode_data()
+            + self.mesh_triangle_indices.encode_data()
+            + self.mesh_vertex_positions.encode_data()
+            + self.mesh_vertex_attributes.encode_data()
         )
 
     def get_byte_size(self) -> int:
@@ -1694,8 +1652,8 @@ class GreasyFrontmatter(GreasySizable):
         texture_data: GreasyOpaqueBuffer,
         frames: GreasyArray[GreasySized[GreasyFrame]],
     ) -> None:
-        self.frame_time = 1.0 / (
-            context.scene.render.fps / context.scene.render.fps_base
+        self.frame_time = GreasyF32(
+            1.0 / (context.scene.render.fps / context.scene.render.fps_base)
         )
         self.gradients: GreasyArray[GreasySized[GreasyGradient]] = GreasyArray()
         self.textures: GreasyArray[GreasySized[GreasyTextureDefinition]] = GreasyArray()
@@ -1728,25 +1686,24 @@ class GreasyFrontmatter(GreasySizable):
                 frames,
                 frame_range,
             )
-            self.objects.append(greasy_object)
+            self.objects.append(GreasySized(greasy_object))
 
     def encode_data(self) -> bytes:
-        return bytes().join(
-            [
-                GreasyF32(self.frame_time).encode_data(),
-                self.gradients.encode_data(),
-                self.textures.encode_data(),
-                self.mesh_materials.encode_data(),
-                self.stroke_materials.encode_data(),
-                self.objects.encode_data(),
-                self.layers.encode_data(),
-                self.buffer_strides.encode_data(),
-            ]
+        return (
+            self.frame_time.encode_data()
+            + self.gradients.encode_data()
+            + self.textures.encode_data()
+            + self.mesh_materials.encode_data()
+            + self.stroke_materials.encode_data()
+            + self.objects.encode_data()
+            + self.layers.encode_data()
+            + self.buffer_strides.encode_data()
         )
 
     def get_byte_size(self) -> int:
         return (
-            self.gradients.get_byte_size()
+            self.frame_time.get_byte_size()
+            + self.gradients.get_byte_size()
             + self.textures.get_byte_size()
             + self.mesh_materials.get_byte_size()
             + self.stroke_materials.get_byte_size()
@@ -1785,19 +1742,19 @@ class GreasyFile(GreasyEncodable):
         for f in sorted(frames):
             self.frames.append(GreasySized(GreasyFrame(f)))
         self.texture_data = GreasyOpaqueBuffer()
-        self.frontmatter = GreasyFrontmatter(
-            context, collection, frame_range, self.texture_data, self.frames
+        self.frontmatter = GreasySized(
+            GreasyFrontmatter(
+                context, collection, frame_range, self.texture_data, self.frames
+            )
         )
 
     def encode_data(self) -> bytes:
         # Magic string and version header
-        major_version: bytes = struct.pack("<H", 0)
-        return bytes().join(
-            [
-                b"GREASY",
-                major_version,
-                self.frontmatter.encode_data(),
-                self.texture_data.encode_data(),
-                self.frames.encode_data(),
-            ]
+        return (
+            b"GREASY"
+            # Major version
+            + GreasyU16(0).encode_data()
+            + self.frontmatter.encode_data()
+            + self.texture_data.encode_data()
+            + self.frames.encode_data()
         )

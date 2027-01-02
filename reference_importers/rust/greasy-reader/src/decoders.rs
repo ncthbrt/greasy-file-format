@@ -3,6 +3,8 @@ use std::vec::Vec;
 #[cfg(feature = "serde")]
 use serde::Serialize;
 
+
+
 #[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
@@ -151,8 +153,7 @@ pub struct GreasySized<Value: Decoder<Value>> {
 impl<V: Decoder<V>> Decoder<GreasySized<V>> for GreasySized<V> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<GreasySized<V>, Error> {
         let size: usize = u32::try_read_value(reader)? as usize;
-        println!("SIZE {}", size);
-        let mut sub_buffer = Vec::with_capacity(size);
+        let mut sub_buffer = vec![0; size];
         reader.read_exact(&mut sub_buffer)?;
         let value = V::try_read_value(&mut sub_buffer.as_slice())?;
         Ok(GreasySized { size, value })
@@ -177,7 +178,7 @@ impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<V> {
     }
 }
 
-impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<GreasySized<V>> {
+impl<V: Decoder<V> + std::fmt::Debug> Decoder<Vec<V>> for Vec<GreasySized<V>> {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Vec<V>, Error> {
         let count: usize = u32::try_read_value(reader)? as usize;
         let mut values = Vec::with_capacity(count);
@@ -191,7 +192,7 @@ impl<V: Decoder<V>> Decoder<Vec<V>> for Vec<GreasySized<V>> {
 impl Decoder<String> for String {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<String, Error> {
         let size: usize = u32::try_read_value(reader)? as usize;
-        let mut buf = Vec::with_capacity(size);
+        let mut buf = vec![0; size];
         reader.read_exact(&mut buf)?;
         match String::from_utf8(buf) {
             Ok(str) => Ok(str),
@@ -273,7 +274,7 @@ pub struct OpaqueBuffer(pub Vec<u8>);
 impl Decoder<OpaqueBuffer> for OpaqueBuffer {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<OpaqueBuffer, Error> {
         let size: usize = u32::try_read_value(reader)? as usize;
-        let mut result = Vec::with_capacity(size);
+        let mut result = vec![0; size];
         reader.read_exact(&mut result)?;
         Ok(OpaqueBuffer(result))
     }
@@ -691,30 +692,17 @@ pub struct Frontmatter {
     pub buffer_strides: BufferStrides,
 }
 
-macro_rules! print_and_return {
-    ($v:expr) => {
-        {
-            let result = $v;
-            #[cfg(feature = "debugging")]
-            {
-                println!("{:?}", result);
-            }
-            result
-        }
-    };
-}
-
 impl Decoder<Frontmatter> for Frontmatter {
     fn try_read_value<R: Read>(reader: &mut R) -> Result<Frontmatter, Error> {
         Ok(Frontmatter {
-            frame_time: print_and_return!(f32::try_read_value(reader)?),
-            gradients: print_and_return!(Vec::<GreasySized<Gradient>>::try_read_value(reader)?),
-            textures: print_and_return!(Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?),
-            mesh_materials: print_and_return!(Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?),
-            stroke_materials: print_and_return!(Vec::<GreasySized<StrokeMaterial>>::try_read_value(reader)?),
-            objects: print_and_return!(Vec::<GreasySized<ObjectDefinition>>::try_read_value(reader)?),
-            layers: print_and_return!(Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?),
-            buffer_strides: print_and_return!(GreasySized::<BufferStrides>::try_read_value(reader)?),
+            frame_time: f32::try_read_value(reader)?,
+            gradients: Vec::<GreasySized<Gradient>>::try_read_value(reader)?,
+            textures: Vec::<GreasySized<TextureDefinition>>::try_read_value(reader)?,
+            mesh_materials: Vec::<GreasySized<MeshMaterial>>::try_read_value(reader)?,
+            stroke_materials: Vec::<GreasySized<StrokeMaterial>>::try_read_value(reader)?,
+            objects: Vec::<GreasySized<ObjectDefinition>>::try_read_value(reader)?,
+            layers: Vec::<GreasySized<LayerDefinition>>::try_read_value(reader)?,
+            buffer_strides: GreasySized::<BufferStrides>::try_read_value(reader)?,
         })
     }
 }

@@ -1044,7 +1044,6 @@ class GreasyFrame(GreasySizable):
             strokes = stroke_fill_references[strokes_index].curves
             stroke_count = 0
             if strokes is not None:
-                stroke_point_count = len(strokes.points)
                 stroke_count = len(strokes.curves)
                 stroke_attributes = strokes.attributes
                 for s in strokes.curves:
@@ -1132,13 +1131,62 @@ class GreasyFrame(GreasySizable):
                         self.buffers.stroke_point_attributes.append(
                             greasy_point_attributes
                         )
-                        # TODO: Add curve tangents to positions
-                        self.buffers.stroke_positions.append(
-                            GreasyVec4(
-                                4, (p.position[0], p.position[1], p.position[2], 0)
+                        if curve_type != CURVE_TYPE["POLY"]:
+                            # If not POLY, add control points
+                            self.current_stroke_point_index += 3
+                            left_tangent = (
+                                p.position[0],
+                                p.position[1],
+                                p.position[2],
+                                0,
                             )
-                        )
-                        self.current_stroke_point_index += 1
+                            right_tangent = (
+                                p.position[0],
+                                p.position[1],
+                                p.position[2],
+                                0,
+                            )
+                            if "left_tangent" in stroke_attributes:
+                                left_tangent_attribute = stroke_attributes[
+                                    "left_tangent"
+                                ]
+                                left_tangent = left_tangent_attribute.data.items()[p.index][1].vector  # type: ignore
+                                left_tangent = (
+                                    left_tangent[0],
+                                    left_tangent[1],
+                                    left_tangent[2],
+                                    0,
+                                )
+                            if "right_tangent" in stroke_attributes:
+                                right_tangent_attribute = stroke_attributes[
+                                    "right_tangent"
+                                ]
+                                right_tangent = right_tangent_attribute.data.items()[p.index][1].vector  # type: ignore
+                                right_tangent = (
+                                    right_tangent[0],
+                                    right_tangent[1],
+                                    right_tangent[2],
+                                    0,
+                                )
+                            self.buffers.stroke_positions.append(
+                                GreasyVec4(4, left_tangent)
+                            )
+                            self.buffers.stroke_positions.append(
+                                GreasyVec4(
+                                    4, (p.position[0], p.position[1], p.position[2], 0)
+                                )
+                            )
+                            self.buffers.stroke_positions.append(
+                                GreasyVec4(4, right_tangent)
+                            )
+                        else:
+                            self.current_stroke_point_index += 1
+                            # TODO: Add curve tangents to positions
+                            self.buffers.stroke_positions.append(
+                                GreasyVec4(
+                                    4, (p.position[0], p.position[1], p.position[2], 0)
+                                )
+                            )
                     self.buffers.strokes.append(
                         GreasyStrokeAttributes(
                             curve_type,
@@ -1151,11 +1199,10 @@ class GreasyFrame(GreasySizable):
                             init_time,
                             material_index,
                             point_start_index,
-                            stroke_point_count,
+                            self.current_stroke_point_index - point_start_index,
                         )
                     )
                     self.current_stroke_index += 1
-                stroke_point_count = len(strokes.points)
             fills = stroke_fill_references[fills_index]
             fills_pointcloud = fills.instances_pointcloud()
             fills_references = fills.instance_references()

@@ -269,6 +269,7 @@ impl From<U8Bitfield> for Vec<bool> {
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct OpaqueBuffer(pub Vec<u8>);
 
 impl Decoder<OpaqueBuffer> for OpaqueBuffer {
@@ -732,6 +733,7 @@ impl Decoder<FrameLayer> for FrameLayer {
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct FrameBuffers {
     pub strokes: OpaqueBuffer,
     pub stroke_positions: OpaqueBuffer,
@@ -757,10 +759,11 @@ impl Decoder<FrameBuffers> for FrameBuffers {
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Frame {
-    frame_number: u32,
-    layers: Vec<FrameLayer>,
-    buffers: FrameBuffers,
+    pub frame_number: u32,
+    pub layers: Vec<FrameLayer>,
+    pub buffers: FrameBuffers,
 }
 
 impl std::hash::Hash for Frame {

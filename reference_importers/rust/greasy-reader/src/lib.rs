@@ -1,6 +1,7 @@
 use crate::decoders::{Decoder, Error, Frame, Frontmatter, GreasySized, Header, TextureFormat};
 use flate2::read::GzDecoder;
 use std::io::{Cursor, Read};
+use serde::Serialize;
 
 pub mod decoders;
 pub(crate) mod debug_macros;
@@ -21,6 +22,8 @@ pub struct GreasyFile<R: Read> {
     current_section: CurrentSection,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct TextureFile<R: Read> {
     pub name: String,
     pub texture_format: TextureFormat,
@@ -29,6 +32,9 @@ pub struct TextureFile<R: Read> {
     pub reader: R,
 }
 
+
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub enum GreasyFileContents<TextureReader: Read> {
     Texture(TextureFile<TextureReader>),
     Frame(Frame),

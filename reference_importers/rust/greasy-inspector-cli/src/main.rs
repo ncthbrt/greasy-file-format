@@ -1,5 +1,3 @@
-use std::fs::File;
-use std::io::Read;
 use clap::Parser;
 use clio::*;
 use greasy_reader::{GreasyFile, GreasyFileContents};
@@ -25,7 +23,7 @@ fn main() -> std::result::Result<(), greasy_reader::decoders::Error> {
     println!("Frontmatter\n---");
     println!("{}\n---", frontmatter_str);
     if args.print_frames.unwrap_or(false) {
-        while true {
+        loop {
             let contents = greasy_file.try_next()?;
             if matches!(contents, Eof) {
                 break;
@@ -40,7 +38,6 @@ fn main() -> std::result::Result<(), greasy_reader::decoders::Error> {
                 }
                 Eof => {}
             };
-
         }
     }
     Ok(())
